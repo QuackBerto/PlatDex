@@ -1,0 +1,225 @@
+/* PLATDEX — Design System (PS5 + Steam + Letterboxd) */
+:root {
+  --bg-main: #080D18;
+  --bg-sidebar: #101A2B;
+  --bg-card: #17263C;
+  --bg-elevated: #1E3049;
+  --blue-primary: #0070D1;
+  --blue-glow: #4BA8FF;
+  --text-main: #E8F1FF;
+  --text-muted: #8DA4C3;
+  --green-ok: #39C98A;
+  --red-alert: #E45C67;
+  --yellow-warn: #E7B957;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-mono { font-family: "JetBrains Mono", monospace; }
+
+@media (max-width: 768px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+/* Subtle PS5-inspired dark depth background */
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 45% at 65% -10%, rgba(0, 112, 209, 0.16), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 10% 100%, rgba(75, 168, 255, 0.08), transparent 65%),
+    linear-gradient(180deg, #080D18 0%, #09101E 100%);
+}
+
+/* Sidebar Collapsed State (Desktop) */
+.sidebar.is-collapsed {
+  width: 76px;
+}
+.sidebar.is-collapsed .sidebar-label,
+.sidebar.is-collapsed .sidebar-group-title {
+  display: none;
+}
+.sidebar.is-collapsed .nav-item {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.sidebar.is-collapsed #collapse-icon {
+  transform: rotate(180deg);
+}
+
+/* Nav Item */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: all 0.2s ease;
+  text-align: left;
+}
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+}
+.nav-item.is-active {
+  background: linear-gradient(90deg, rgba(0, 112, 209, 0.28), rgba(0, 112, 209, 0.08));
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid rgba(75, 168, 255, 0.28);
+  box-shadow: inset 3px 0 0 var(--blue-glow);
+}
+
+/* Cards */
+.pd-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 1rem;
+}
+.pd-card-elevated {
+  background: var(--bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1rem;
+}
+
+/* Cover Poster Card (Letterboxd / PS5 feel) */
+.poster-card {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0D1524;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.poster-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(75, 168, 255, 0.55);
+  box-shadow: 0 20px 40px -12px rgba(0, 112, 209, 0.32);
+}
+.poster-card:active {
+  transform: scale(0.97);
+}
+
+/* Subtle Holographic Sweep for Platinums */
+@keyframes holoSweep {
+  0% { transform: translateX(-180%) rotate(25deg); }
+  38%, 100% { transform: translateX(300%) rotate(25deg); }
+}
+.plat-holo::after {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  width: 45%;
+  z-index: 15;
+  background: linear-gradient(90deg, transparent, rgba(75, 168, 255, 0.22), rgba(255, 255, 255, 0.45), transparent);
+  transform: translateX(-180%) rotate(25deg);
+  animation: holoSweep 5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Skeleton Shimmer */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #101A2B 25%, #17263C 50%, #101A2B 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite ease-in-out;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Trophy Hall 3D */
+.hall-stage {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0B1220;
+  min-height: 440px;
+}
+.hall-ambient {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(55px) saturate(140%);
+  opacity: 0.35;
+  transform: scale(1.2);
+  transition: background-image 0.5s ease;
+  pointer-events: none;
+}
+.hall-track {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 2.25rem calc(50% - 100px) 1.75rem;
+  perspective: 1100px;
+  -webkit-overflow-scrolling: touch;
+}
+.hall-card {
+  scroll-snap-align: center;
+  flex: 0 0 200px;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+  transform: scale(0.84) rotateY(14deg);
+  opacity: 0.5;
+}
+.hall-card.is-active {
+  transform: scale(1.06) rotateY(0deg);
+  opacity: 1;
+  z-index: 10;
+}
+.hall-card.is-active .hall-frame {
+  box-shadow: 0 24px 55px -12px rgba(0, 112, 209, 0.55), 0 0 0 1px rgba(75, 168, 255, 0.65);
+}
+
+/* Inputs & Sliders */
+.pd-input {
+  background: #0B1220;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-main);
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.8125rem;
+  transition: border-color 0.2s ease;
+}
+.pd-input:focus {
+  outline: none;
+  border-color: var(--blue-glow);
+}
+
+input[type=range] { -webkit-appearance: none; background: transparent; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.12); }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; height: 18px; width: 18px; border-radius: 50%;
+  background: #4BA8FF; margin-top: -6px; box-shadow: 0 0 10px rgba(75,168,255,0.6); cursor: pointer;
+}
+
+/* Utility */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade { animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Progress bar smooth transition */
+.bar-fill { transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1); }

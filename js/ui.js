@@ -1,0 +1,177 @@
+import { NAV_GROUPS, STATUS_META } from './config.js';
+import { state, isNintendo, getGameMeta, getPlayerStats } from './store.js';
+
+export function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function formatShortDate(d) {
+  if (!d) return '';
+  const dateObj = d instanceof Date ? d : new Date(d);
+  if (isNaN(dateObj.getTime())) return '';
+  const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  return `${dateObj.getDate()} ${months[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
+}
+
+export function cleanCoverUrl(g) {
+  if (!g || !g.cover || !String(g.cover).startsWith('http')) return '';
+  if (String(g.cover).includes('mzstatic.com')) return '';
+  return String(g.cover).replace(
+    'https://cdn.akamai.steamstatic.com/steam/apps/',
+    'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'
+  );
+}
+
+export function renderCover(g, cls = 'w-full h-full') {
+  const url = cleanCoverUrl(g);
+  const title = (g && g.title) || 'Juego';
+  const initials = title.replace(/[^a-zA-Z0-9 ]/g, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'PD';
+  const grad = isNintendo(g)
+    ? 'from-[#3B1320] via-[#1B1020] to-[#0B1220]'
+    : 'from-[#0D274C] via-[#101A2B] to-[#080D18]';
+
+  if (url) {
+    return `<img src="${esc(url)}" alt="${esc(title)}" loading="lazy" referrerpolicy="no-referrer" onerror="if(this.src.includes('library_600x900.jpg')&&!this.dataset.r){this.dataset.r='1';this.src=this.src.replace('library_600x900.jpg','header.jpg');return;}this.outerHTML='<div class=\\'${cls} bg-gradient-to-br ${grad} flex flex-col items-center justify-center p-3 text-center\\'><span class=\\'text-xl font-extrabold text-white/25\\'>${initials}</span><span class=\\'text-[10px] text-[#8DA4C3] mt-1 line-clamp-2\\'>${esc(title)}</span></div>'" class="${cls} object-cover bg-[#0B1220]">`;
+  }
+  return `<div class="${cls} bg-gradient-to-br ${grad} flex flex-col items-center justify-center p-3 text-center">
+    <span class="text-2xl font-extrabold tracking-widest text-white/25">${initials}</span>
+    <span class="text-[11px] font-semibold text-[#E8F1FF]/80 mt-2 line-clamp-2 leading-tight">${esc(title)}</span>
+  </div>`;
+}
+
+export function trophySvg(type, size = 'w-4 h-4') {
+  const colors = { platinum: '#4BA8FF', gold: '#E7B957', silver: '#CBD5E1', bronze: '#E0915E', custom: '#39C98A' };
+  const c = colors[type] || '#8DA4C3';
+  return `<svg class="${size} shrink-0" viewBox="0 0 24 24" fill="${c}"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg>`;
+}
+
+export function navIcon(name) {
+  const paths = {
+    home: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
+    grid: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z',
+    layers: 'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
+    trophy: 'M8 21h8m-4-4v4m-5-16h10v6a5 5 0 01-10 0V5zm-3 1h3v4a3 3 0 01-3-3V6zm13 0h3v1a3 3 0 01-3 3V6z',
+    target: 'M12 22a10 10 0 100-20 10 10 0 000 20zm0-6a4 4 0 100-8 4 4 0 000 8z',
+    heart: 'M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z',
+    disc: 'M12 22a10 10 0 100-20 10 10 0 000 20zm0-7a3 3 0 100-6 3 3 0 000 6z',
+    book: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
+    folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z',
+    chart: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+    award: 'M12 15l-3.5 6 1.5-1 2 1 2-1 1.5 1L12 15zm0-2a5 5 0 100-10 5 5 0 000 10z',
+    sparkles: 'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z',
+    cpu: 'M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z',
+    compass: 'M12 22a10 10 0 100-20 10 10 0 000 20zm3.5-13.5l-2 5.5-5.5 2 2-5.5 5.5-2z',
+    settings: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+  };
+  return `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${paths[name] || paths.home}"/></svg>`;
+}
+
+export function statusBadge(status) {
+  const m = STATUS_META[status] || STATUS_META['Pendiente'];
+  return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${m.bg} ${m.color} ${m.border}">${esc(m.label)}</span>`;
+}
+
+export function platformBadge(platform) {
+  const isSw = String(platform || '').toLowerCase().includes('switch');
+  const cls = isSw
+    ? 'bg-[#E45C67]/15 text-[#E45C67] border-[#E45C67]/30'
+    : 'bg-[#0070D1]/20 text-[#4BA8FF] border-[#4BA8FF]/30';
+  return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${cls}">${esc(platform || 'PS5')}</span>`;
+}
+
+export function posterCard(g, extraClass = '') {
+  const isDone = g.status === 'Platinado' || g.status === '100% Completado';
+  const meta = getGameMeta(g.id);
+  const prog = Number(g.progress) || 0;
+  const barColor = prog >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]';
+  return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="${extraClass} poster-card ${isDone ? 'plat-holo' : ''} cursor-pointer group flex flex-col">
+    <div class="relative aspect-[2/3] bg-[#0B1220] overflow-hidden">
+      ${renderCover(g, 'w-full h-full group-hover:scale-105 transition duration-500')}
+      <div class="absolute inset-0 bg-gradient-to-t from-[#080D18] via-[#080D18]/20 to-black/30"></div>
+      <div class="absolute top-2.5 left-2.5 flex items-center gap-1">
+        <span class="bg-[#080D18]/80 backdrop-blur-md text-[10px] font-bold px-2 py-0.5 rounded-md text-[#E8F1FF] border border-white/10">${esc(g.platform)}</span>
+      </div>
+      ${prog > 0 ? `<span class="absolute top-2.5 right-2.5 bg-[#080D18]/80 backdrop-blur-md font-mono text-[10px] font-bold px-2 py-0.5 rounded-md ${prog >= 100 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'} border border-white/10">${prog}%</span>` : ''}
+      ${meta.favorite ? `<span class="absolute top-9 right-2.5 text-xs drop-shadow" title="Favorito">★</span>` : ''}
+      <div class="absolute bottom-3 inset-x-3">
+        <h4 class="text-xs font-bold text-[#E8F1FF] line-clamp-2 leading-snug drop-shadow">${esc(g.title)}</h4>
+        <div class="flex items-center justify-between text-[10px] font-mono text-[#8DA4C3] mt-1">
+          <span>${g.duration || 0}h · Dif ${g.difficulty || '-'}/10</span>
+          ${meta.rating ? `<span class="text-[#E7B957]">★ ${meta.rating}</span>` : ''}
+        </div>
+      </div>
+      <div class="absolute bottom-0 inset-x-0 h-1 bg-white/10"><div class="bar-fill ${barColor} h-full" style="width:${prog}%"></div></div>
+    </div>
+  </div>`;
+}
+
+export function renderSidebar() {
+  const nav = document.getElementById('sidebar-nav');
+  if (!nav) return;
+  nav.innerHTML = NAV_GROUPS.map((grp) => `
+    <div class="space-y-1">
+      <p class="sidebar-group-title px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8DA4C3]/70 mb-1.5">${grp.title}</p>
+      ${grp.items.map((item) => `
+        <button type="button" onclick="PlatDex.navigate('${item.id}')" class="nav-item ${state.currentView === item.id ? 'is-active' : ''}" title="${item.label}">
+          ${navIcon(item.icon)}
+          <span class="sidebar-label truncate">${item.label}</span>
+        </button>
+      `).join('')}
+    </div>
+  `).join('');
+
+  // Update sidebar player widget
+  const stats = getPlayerStats();
+  const nameEl = document.getElementById('sidebar-player-name');
+  const lvlEl = document.getElementById('sidebar-player-lvl');
+  const avEl = document.getElementById('sidebar-avatar');
+  if (nameEl) nameEl.innerText = state.profile.name || 'lQuackBertol';
+  if (lvlEl) lvlEl.innerText = `Nivel ${stats.level} · ${stats.plats} Plats`;
+  const avatarUrl = state.profile.avatar || (state.psnProfile && state.psnProfile.avatar) || '';
+  if (avEl) {
+    avEl.innerHTML = avatarUrl
+      ? `<img src="${esc(avatarUrl)}" referrerpolicy="no-referrer" class="w-full h-full object-cover">`
+      : (state.profile.name || 'QB').slice(0, 2).toUpperCase();
+  }
+}
+
+let toastTimer = null;
+export function notify(msg, tone = 'info') {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  const tones = {
+    info: 'bg-[#17263C] border-[#4BA8FF]/40 text-[#E8F1FF]',
+    success: 'bg-[#102A24] border-[#39C98A]/50 text-[#39C98A]',
+    error: 'bg-[#2C1319] border-[#E45C67]/50 text-[#E45C67]'
+  };
+  el.className = `fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl text-xs font-semibold shadow-2xl border ${tones[tone] || tones.info}`;
+  el.innerText = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), tone === 'error' ? 4500 : 3000);
+}
+
+export function openModal(html) {
+  const root = document.getElementById('modal-root');
+  const box = document.getElementById('modal-box');
+  box.innerHTML = html;
+  root.classList.remove('hidden');
+  root.classList.add('flex');
+}
+
+export function closeModal() {
+  const root = document.getElementById('modal-root');
+  root.classList.add('hidden');
+  root.classList.remove('flex');
+}
+
+export function celebrate(isSw = false) {
+  if (typeof window.confetti !== 'function') return;
+  const colors = isSw ? ['#E45C67', '#E7B957', '#FFFFFF'] : ['#0070D1', '#4BA8FF', '#39C98A', '#FFFFFF'];
+  window.confetti({ particleCount: 70, spread: 70, origin: { y: 0.65 }, colors });
+}
