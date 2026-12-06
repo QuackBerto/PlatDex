@@ -1,3 +1,5 @@
+export const APP_VERSION = '2.2';
+
 export const API_URL = 'https://script.google.com/macros/s/AKfycbzBXQnyg0p0FShNtsG9YUWHNWI8SfVuLbypxJO_yxUcZw6ELPL-cD0R2brV5zGUYFqw0Q/exec';
 
 export const PLATFORMS = ['PS5', 'PS4', 'Switch', 'Switch 2', 'PC', 'Otro'];
@@ -21,6 +23,18 @@ export const STATUS_META = {
   '100% Completado': { label: '100% completado', color: 'text-[#39C98A]', bg: 'bg-[#39C98A]/15', border: 'border-[#39C98A]/35' },
   'Abandonado': { label: 'Abandonado', color: 'text-[#E45C67]', bg: 'bg-[#E45C67]/15', border: 'border-[#E45C67]/30' }
 };
+
+export const CHECKLIST_CATEGORIES = [
+  'Coleccionables',
+  'Perdibles',
+  'Jefes',
+  'Historia',
+  'Misiones secundarias',
+  'Combate / Habilidades',
+  'Online / Coop',
+  'Post-game / Farmeo',
+  'General'
+];
 
 export const NAV_GROUPS = [
   {
@@ -60,22 +74,6 @@ export const NAV_GROUPS = [
   }
 ];
 
-export const DEFAULT_ROADMAP_STEPS = [
-  { id: 'r1', title: '1. Antes de comenzar', desc: 'Revisar trofeos perdibles, dificultad requerida y ajustes iniciales.' },
-  { id: 'r2', title: '2. Durante la historia', desc: 'Completar la campaña principal cuidando decisiones o coleccionables perdibles.' },
-  { id: 'r3', title: '3. Misiones secundarias', desc: 'Terminar líneas secundarias, favores y jefes opcionales.' },
-  { id: 'r4', title: '4. Limpieza del mapa', desc: 'Completar actividades de zona, retos y exploración.' },
-  { id: 'r5', title: '5. Coleccionables', desc: 'Recoger todos los objetos, documentos o secretos restantes.' },
-  { id: 'r6', title: '6. Trofeos restantes / Grindeo', desc: 'Habilidades, combate específico, online o segunda partida.' },
-  { id: 'r7', title: '7. Trofeo Platino / 100%', desc: '¡Objetivo completado!' }
-];
-
-export const DEFAULT_CHECKLIST_ITEMS = [
-  'Terminar la historia principal',
-  'Conseguir todos los coleccionables',
-  'Completar misiones secundarias',
-  'Asegurar trofeos perdibles',
-  'Completar desafíos especiales',
-  'Conseguir el resto de trofeos',
-  'Obtener el Platino'
-];
+// Mantener vacíos por compatibilidad: las guías y checklists ahora son 100% específicos por juego
+export const DEFAULT_ROADMAP_STEPS = [];
+export const DEFAULT_CHECKLIST_ITEMS = [];

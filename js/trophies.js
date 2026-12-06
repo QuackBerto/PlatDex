@@ -1,4 +1,7 @@
-import { state, saveState, getGameById, isNintendo, getRealDate, logActivity } from './store.js';
+import {
+  state, saveState, getGameById, isNintendo, getRealDate, logActivity,
+  getTrophyGuide, setTrophyGuide, getTrophyMeta, setTrophyMeta, normalizeTrophyKey
+} from './store.js';
 import { esc, trophySvg, renderCover, cleanCoverUrl, formatShortDate, notify, celebrate } from './ui.js';
 import { callApi } from './api.js';
 
@@ -7,8 +10,17 @@ export const trophyUIState = {
   sort: 'original',
   search: '',
   loadingGameId: null,
+  generatingListGameId: null,
+  enrichingGameId: null,
+  loadingTrophyGuides: {},
+  expandedGuides: {},
   aiStrategyHtml: ''
 };
+
+function safeExternalUrl(url) {
+  const s = String(url || '').trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+}
 
 export function computeTrophyStats(trophies) {
   const list = trophies || [];
@@ -28,11 +40,25 @@ export function computeTrophyStats(trophies) {
   };
 }
 
+function isAlreadyInChecklist(gameId, trophy) {
+  const list = state.checklistsByGame[String(gameId)] || [];
+  const tKey = normalizeTrophyKey(trophy && trophy.name);
+  return list.some((it) =>
+    (it.linkedTrophyId && String(it.linkedTrophyId) === String(trophy.id)) ||
+    (tKey && normalizeTrophyKey(it.text) === tKey)
+  );
+}
+
 export function renderGameTrophiesTab(g) {
+  const gameKey = String(g.id);
   const isSw = isNintendo(g);
-  const trophies = state.trophiesByGame[String(g.id)] || [];
+  const trophies = state.trophiesByGame[gameKey] || [];
+  const meta = getTrophyMeta(gameKey);
   const stats = computeTrophyStats(trophies);
-  const isLoading = trophyUIState.loadingGameId === String(g.id);
+  const isLoading = trophyUIState.loadingGameId === gameKey;
+  const isGenerating = trophyUIState.generatingListGameId === gameKey;
+  const isEnriching = trophyUIState.enrichingGameId === gameKey;
+  const hasPsnSynced = trophies.some((t) => !t.aiGenerated && !t.custom);
 
   // Separate Base vs DLC
   const dlcGroups = {};
@@ -51,7 +77,12 @@ export function renderGameTrophiesTab(g) {
     let out = arr.slice();
     if (trophyUIState.search.trim()) {
       const q = trophyUIState.search.trim().toLowerCase();
-      out = out.filter((t) => String(t.name || '').toLowerCase().includes(q) || String(t.detail || '').toLowerCase().includes(q));
+      out = out.filter((t) =>
+        String(t.name || '').toLowerCase().includes(q) ||
+        String(t.detail || '').toLowerCase().includes(q) ||
+        String(t.category || '').toLowerCase().includes(q) ||
+        String(t.quickTip || '').toLowerCase().includes(q)
+      );
     }
     const f = trophyUIState.filter;
     if (f === 'earned') out = out.filter((t) => t.earned);
@@ -80,9 +111,14 @@ export function renderGameTrophiesTab(g) {
   return `
     <div class="space-y-5">
       ${isSw ? `
-        <div class="rounded-xl bg-[#E45C67]/10 border border-[#E45C67]/25 px-4 py-3 text-xs text-[#E8F1FF] flex items-center justify-between gap-3">
-          <span><b>Logros personalizados de Nintendo:</b> Nintendo no cuenta con trofeos oficiales. Aquí puedes crear y marcar tus propios retos para completar este título al 100%.</span>
-          <button type="button" onclick="PlatDex.openAddManualTrophyModal('${esc(g.id)}')" class="shrink-0 px-3 py-1.5 rounded-lg bg-[#0070D1] text-white font-bold text-xs">+ Nuevo reto</button>
+        <div class="rounded-xl bg-[#E45C67]/10 border border-[#E45C67]/25 px-4 py-3 text-xs text-[#E8F1FF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span><b>Hitos de 100% para Nintendo:</b> Genera la lista real de objetivos de 100% con IA (coleccionables, jefes, santuarios, post-game) o agrega tus propios retos.</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" ${isGenerating ? 'disabled' : ''} onclick="PlatDex.generateTrophyListAI('${esc(g.id)}', ${trophies.length > 0})" class="px-3 py-1.5 rounded-lg bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white font-bold text-xs transition">
+              ${isGenerating ? 'Buscando hitos...' : 'Generar hitos 100% (IA)'}
+            </button>
+            <button type="button" onclick="PlatDex.openAddManualTrophyModal('${esc(g.id)}')" class="px-3 py-1.5 rounded-lg bg-[#1E3049] text-[#E8F1FF] font-semibold text-xs border border-white/10">+ Nuevo reto</button>
+          </div>
         </div>
       ` : ''}
 
@@ -90,24 +126,32 @@ export function renderGameTrophiesTab(g) {
       <div class="pd-card p-5 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div class="space-y-1">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-[#8DA4C3]">${isSw ? 'Progreso de retos personales' : 'Progreso de trofeos'}</p>
-            <div class="flex items-baseline gap-3">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-[#8DA4C3]">${isSw ? 'Progreso hacia el 100%' : 'Progreso de trofeos'}</p>
+            <div class="flex flex-wrap items-baseline gap-3">
               <span class="text-2xl font-extrabold font-mono text-[#E8F1FF]">${stats.earned} / ${stats.total}</span>
-              <span class="text-sm font-mono font-bold ${stats.pct >= 100 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${stats.pct}% completado</span>
+              <span class="text-sm font-mono font-bold ${stats.pct >= 100 && stats.total > 0 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${stats.pct}% completado</span>
               <span class="text-xs text-[#8DA4C3]">(${stats.pending} pendientes)</span>
             </div>
+            ${meta && meta.note ? `<p class="text-[11px] text-[#8DA4C3]">${esc(meta.note)}</p>` : ''}
           </div>
           <div class="flex flex-wrap items-center gap-2">
             ${!isSw ? `
-              <button type="button" onclick="PlatDex.syncGameTrophiesFromPsn('${esc(g.id)}')" class="px-3.5 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">${isLoading ? 'Cargando PSN...' : 'Sincronizar PSN'}</button>
-              ${stats.pending > 0 ? `<button type="button" onclick="PlatDex.analyzeMissingTrophies('${esc(g.id)}')" class="px-3.5 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] text-[#4BA8FF] text-xs font-bold border border-[#4BA8FF]/30 transition">Estrategia IA</button>` : ''}
-            ` : ''}
+              <button type="button" ${isLoading ? 'disabled' : ''} onclick="PlatDex.syncGameTrophiesFromPsn('${esc(g.id)}')" class="px-3.5 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">${isLoading ? 'Cargando PSN...' : 'Sincronizar PSN'}</button>
+              ${!hasPsnSynced ? `
+                <button type="button" ${isGenerating ? 'disabled' : ''} onclick="PlatDex.generateTrophyListAI('${esc(g.id)}', ${trophies.length > 0})" class="px-3.5 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] disabled:opacity-60 text-[#4BA8FF] text-xs font-bold border border-[#4BA8FF]/30 transition">${isGenerating ? 'Buscando lista IA...' : (trophies.length ? 'Actualizar lista IA' : 'Generar trofeos (IA)')}</button>
+              ` : `
+                <button type="button" ${isEnriching ? 'disabled' : ''} onclick="PlatDex.enrichTrophiesAI('${esc(g.id)}')" title="Etiqueta perdibles, online, categoría y tip corto con Google Search" class="px-3.5 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] disabled:opacity-60 text-[#4BA8FF] text-xs font-bold border border-[#4BA8FF]/30 transition">${isEnriching ? 'Clasificando IA...' : (meta && meta.enrichedAt ? 'Reclasificar PSN (IA)' : 'Clasificar PSN con IA')}</button>
+              `}
+              ${stats.pending > 0 ? `<button type="button" onclick="PlatDex.analyzeMissingTrophies('${esc(g.id)}')" class="px-3.5 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] text-[#E7B957] text-xs font-bold border border-[#E7B957]/30 transition">Estrategia IA</button>` : ''}
+            ` : `
+              <button type="button" ${isGenerating ? 'disabled' : ''} onclick="PlatDex.generateTrophyListAI('${esc(g.id)}', ${trophies.length > 0})" class="px-3.5 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">${isGenerating ? 'Generando hitos...' : (trophies.length ? 'Regenerar hitos 100% (IA)' : 'Generar hitos 100% (IA)')}</button>
+            `}
             <button type="button" onclick="PlatDex.openAddManualTrophyModal('${esc(g.id)}')" class="px-3.5 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">+ Agregar manual</button>
           </div>
         </div>
 
         <div class="h-2 rounded-full bg-white/10 overflow-hidden">
-          <div class="bar-fill h-full ${stats.pct >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${stats.pct}%"></div>
+          <div class="bar-fill h-full ${stats.pct >= 100 && stats.total > 0 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${stats.pct}%"></div>
         </div>
 
         ${!isSw ? `
@@ -116,6 +160,15 @@ export function renderGameTrophiesTab(g) {
             ${miniTrophyCount('gold', 'Oro', stats.gold)}
             ${miniTrophyCount('silver', 'Plata', stats.silver)}
             ${miniTrophyCount('bronze', 'Bronce', stats.bronze)}
+          </div>
+        ` : ''}
+
+        ${meta && Array.isArray(meta.sources) && meta.sources.length ? `
+          <div class="pt-2 border-t border-white/[0.06] flex flex-wrap items-center gap-1.5 text-[10px] text-[#8DA4C3]">
+            <span class="px-2 py-0.5 rounded-full font-bold ${meta.grounded ? 'bg-[#39C98A]/15 text-[#39C98A]' : 'bg-white/5 text-[#8DA4C3]'}">${meta.grounded ? 'Verificado en web' : 'Datos IA'}</span>
+            ${meta.sources.filter((s) => safeExternalUrl(s && s.url)).map((s) => `
+              <a href="${esc(safeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded bg-[#101A2B] border border-white/[0.08] text-[#4BA8FF] hover:underline truncate max-w-[160px]">${esc(s.title)}</a>
+            `).join('')}
           </div>
         ` : ''}
       </div>
@@ -132,7 +185,10 @@ export function renderGameTrophiesTab(g) {
 
       <!-- Filters & Search -->
       <div class="flex flex-col sm:flex-row gap-2.5">
-        <input type="text" value="${esc(trophyUIState.search)}" oninput="PlatDex.setTrophyFilter('search', this.value)" placeholder="Buscar trofeo por nombre..." class="pd-input flex-1">
+        <div class="relative flex-1">
+          <input type="text" value="${esc(trophyUIState.search)}" oninput="PlatDex.setTrophyFilter('search', this.value)" placeholder="${isSw ? 'Buscar hito por nombre o categoría...' : 'Buscar trofeo por nombre, descripción o categoría...'}" class="pd-input w-full pr-8">
+          ${trophyUIState.search ? `<button type="button" onclick="PlatDex.setTrophyFilter('search', '')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#8DA4C3] hover:text-white">✕</button>` : ''}
+        </div>
         <select onchange="PlatDex.setTrophyFilter('filter', this.value)" class="pd-input">
           <option value="all" ${trophyUIState.filter === 'all' ? 'selected' : ''}>Todos</option>
           <option value="pending" ${trophyUIState.filter === 'pending' ? 'selected' : ''}>Pendientes</option>
@@ -158,23 +214,34 @@ export function renderGameTrophiesTab(g) {
       </div>
 
       <!-- Trophy Checklist -->
-      ${isLoading ? `
+      ${(isLoading || isGenerating || isEnriching) ? `
         <div class="pd-card p-10 text-center space-y-2">
           <div class="inline-block w-6 h-6 border-2 border-white/15 border-t-[#4BA8FF] rounded-full animate-spin"></div>
-          <p class="text-xs text-[#8DA4C3]">Consultando lista de trofeos en PlayStation Network...</p>
+          <p class="text-xs text-[#E8F1FF] font-semibold">
+            ${isLoading ? 'Consultando lista de trofeos en PlayStation Network...'
+              : isEnriching ? `Clasificando trofeos de ${esc(g.title)} (perdibles, online y tips) con Google Search...`
+              : (isSw ? `Buscando hitos reales de 100% para ${esc(g.title)}...` : `Buscando lista real de trofeos para ${esc(g.title)} con Google Search...`)}
+          </p>
         </div>
       ` : trophies.length === 0 ? `
         <div class="pd-card p-10 text-center space-y-3">
-          <p class="text-sm font-bold text-[#E8F1FF]">${isSw ? 'Aún no has creado logros personalizados' : 'Lista de trofeos sin cargar'}</p>
-          <p class="text-xs text-[#8DA4C3] max-w-md mx-auto">${isSw ? 'Agrega metas propias (ej. "Derrotar al jefe secreto", "100% santuarios") para llevar tu avance.' : 'Pulsa "Sincronizar PSN" para importar tus trofeos reales o agrégalos manualmente para llevar el checklist.'}</p>
-          <div class="flex justify-center gap-2 pt-1">
+          <p class="text-sm font-bold text-[#E8F1FF]">${isSw ? 'Aún no tienes hitos de 100% cargados' : 'Lista de trofeos sin cargar'}</p>
+          <p class="text-xs text-[#8DA4C3] max-w-md mx-auto leading-relaxed">
+            ${isSw
+              ? 'Genera la lista real de hitos de 100% con IA + Google Search o agrega tus propios retos manualmente.'
+              : 'Pulsa "Sincronizar PSN" si ya abriste el juego en tu consola, o "Generar trofeos reales (IA)" para cargar la lista desde guías web antes de empezarlo.'}
+          </p>
+          <div class="flex flex-wrap justify-center gap-2 pt-1">
             ${!isSw ? `<button type="button" onclick="PlatDex.syncGameTrophiesFromPsn('${esc(g.id)}')" class="px-4 py-2 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Sincronizar PSN</button>` : ''}
+            <button type="button" onclick="PlatDex.generateTrophyListAI('${esc(g.id)}', false)" class="px-4 py-2 rounded-xl ${isSw ? 'bg-[#0070D1] text-white' : 'bg-[#1E3049] text-[#4BA8FF] border border-[#4BA8FF]/30'} text-xs font-bold">
+              ${isSw ? 'Generar hitos 100% (IA)' : 'Generar trofeos reales (IA)'}
+            </button>
             <button type="button" onclick="PlatDex.openAddManualTrophyModal('${esc(g.id)}')" class="px-4 py-2 rounded-xl bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10">+ Agregar manual</button>
           </div>
         </div>
       ` : `
         <div class="space-y-2.5">
-          ${filteredBase.length ? filteredBase.map((t) => renderTrophyItem(g.id, t)).join('') : '<p class="text-xs text-[#8DA4C3] py-6 text-center">No hay trofeos en el juego base con ese filtro.</p>'}
+          ${filteredBase.length ? filteredBase.map((t) => renderTrophyItem(g.id, t, isSw)).join('') : '<p class="text-xs text-[#8DA4C3] py-6 text-center">No hay elementos en el juego base con ese filtro.</p>'}
         </div>
 
         ${Object.keys(dlcGroups).map((dlcName) => {
@@ -191,7 +258,7 @@ export function renderGameTrophiesTab(g) {
                 <span class="text-xs font-mono font-bold text-[#4BA8FF]">${dlcEarned}/${dlcGroups[dlcName].length} (${dlcPct}%)</span>
               </div>
               <div class="space-y-2">
-                ${dlcItems.map((t) => renderTrophyItem(g.id, t)).join('')}
+                ${dlcItems.map((t) => renderTrophyItem(g.id, t, isSw)).join('')}
               </div>
             </div>
           `;
@@ -213,33 +280,122 @@ function miniTrophyCount(type, label, data) {
   `;
 }
 
-function renderTrophyItem(gameId, t) {
+function renderTrophyGuidePanel(gameId, t, guide) {
+  const validSources = (Array.isArray(guide.sources) ? guide.sources : []).filter((s) => safeExternalUrl(s && s.url));
+  const steps = Array.isArray(guide.steps) ? guide.steps : [];
+  const sc = guide.suggestedCounter && Number(guide.suggestedCounter.targetCount) > 1 ? guide.suggestedCounter : null;
+
+  return `
+    <div class="mt-3 rounded-xl bg-[#0B1220] border border-[#4BA8FF]/30 p-3.5 space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Mini-guía verificada</span>
+          ${guide.difficulty ? `<span class="px-1.5 py-0.5 rounded bg-white/10 text-[#E8F1FF] text-[10px] font-mono">${esc(guide.difficulty)}</span>` : ''}
+          ${guide.missable ? `<span class="px-1.5 py-0.5 rounded bg-[#E7B957]/15 text-[#E7B957] text-[10px] font-bold">Perdible</span>` : ''}
+          ${guide.grounded ? `<span class="px-1.5 py-0.5 rounded bg-[#39C98A]/15 text-[#39C98A] text-[10px] font-bold">Google Search</span>` : ''}
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="PlatDex.askTrophyGuide('${esc(gameId)}', '${esc(t.id)}', true)" class="text-[10px] font-semibold text-[#8DA4C3] hover:text-[#4BA8FF] transition">Actualizar IA</button>
+          <button type="button" onclick="PlatDex.toggleTrophyGuide('${esc(gameId)}', '${esc(t.id)}')" class="text-[10px] font-semibold text-[#8DA4C3] hover:text-white transition">Ocultar</button>
+        </div>
+      </div>
+
+      ${guide.location ? `
+        <p class="text-[#E8F1FF]"><b class="text-[#4BA8FF]">Ubicación / Momento:</b> ${esc(guide.location)}</p>
+      ` : ''}
+
+      ${guide.missableNote ? `
+        <div class="rounded-lg bg-[#E7B957]/10 border border-[#E7B957]/30 px-2.5 py-1.5 text-[11px] text-[#E7B957]">
+          <b>Cuidado (perdible):</b> ${esc(guide.missableNote)}
+        </div>
+      ` : ''}
+
+      ${steps.length ? `
+        <ol class="list-decimal pl-4 space-y-1 text-[#E8F1FF]/90 leading-relaxed">
+          ${steps.map((st) => `<li>${esc(st)}</li>`).join('')}
+        </ol>
+      ` : ''}
+
+      ${guide.proTip ? `
+        <div class="rounded-lg bg-[#39C98A]/10 border border-[#39C98A]/25 px-2.5 py-1.5 text-[11px] text-[#39C98A]">
+          <b>Tip rápido:</b> ${esc(guide.proTip)}
+        </div>
+      ` : ''}
+
+      ${sc ? `
+        <div class="rounded-lg bg-[#101A2B] border border-[#4BA8FF]/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[11px] text-[#E8F1FF]">Contador detectado: <b class="text-[#4BA8FF]">${esc(sc.label)}</b> <span class="font-mono text-[#8DA4C3]">(0 / ${sc.targetCount})</span></span>
+          <button type="button" onclick="PlatDex.addCounterFromGuideToChecklist('${esc(gameId)}', '${esc(t.id)}')" class="px-2.5 py-1 rounded-lg bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-[11px] font-bold transition">+ Mandar al Checklist</button>
+        </div>
+      ` : ''}
+
+      ${validSources.length ? `
+        <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
+          <span class="text-[#8DA4C3]">Fuentes:</span>
+          ${validSources.map((s) => `
+            <a href="${esc(safeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-[#101A2B] border border-white/[0.08] text-[#4BA8FF] hover:underline truncate max-w-[160px]">${esc(s.title)}</a>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function renderTrophyItem(gameId, t, isSw) {
   const tags = [];
+  if (t.category) tags.push(`<span class="px-1.5 py-0.5 rounded bg-[#0070D1]/15 text-[#4BA8FF] text-[10px] font-semibold">${esc(t.category)}</span>`);
   if (t.missable) tags.push('<span class="px-1.5 py-0.5 rounded bg-[#E7B957]/15 text-[#E7B957] text-[10px] font-semibold">Perdible</span>');
   if (t.online) tags.push('<span class="px-1.5 py-0.5 rounded bg-[#E45C67]/15 text-[#E45C67] text-[10px] font-semibold">Online</span>');
   if (t.hidden) tags.push('<span class="px-1.5 py-0.5 rounded bg-white/10 text-[#8DA4C3] text-[10px] font-semibold">Oculto</span>');
+  if (Number(t.targetCount) > 1) tags.push(`<span class="px-1.5 py-0.5 rounded bg-[#39C98A]/15 text-[#39C98A] font-mono text-[10px] font-bold">×${Number(t.targetCount)}</span>`);
+
+  const guide = getTrophyGuide(gameId, t);
+  const uiKey = `${gameId}::${t.id}`;
+  const isLoadingGuide = Boolean(trophyUIState.loadingTrophyGuides[uiKey]);
+  const isExpanded = Boolean(trophyUIState.expandedGuides[uiKey]);
+  const inChecklist = isAlreadyInChecklist(gameId, t);
 
   return `
-    <div class="rounded-xl p-3.5 border flex items-start gap-3.5 transition ${t.earned ? 'bg-[#39C98A]/[0.08] border-[#39C98A]/30' : 'bg-[#17263C] border-white/[0.06] hover:border-white/[0.14]'}">
-      <label class="pt-0.5 cursor-pointer shrink-0">
-        <input type="checkbox" ${t.earned ? 'checked' : ''} onchange="PlatDex.toggleTrophy('${esc(gameId)}', '${esc(t.id)}')" class="w-4 h-4 accent-[#39C98A] rounded cursor-pointer">
-      </label>
-      ${t.icon ? `<img src="${esc(t.icon)}" referrerpolicy="no-referrer" class="w-11 h-11 rounded-lg bg-[#080D18] object-cover shrink-0 ${t.earned ? '' : 'opacity-50 grayscale'}">` : `<div class="w-11 h-11 rounded-lg bg-[#101A2B] flex items-center justify-center shrink-0">${trophySvg(t.type, 'w-5 h-5')}</div>`}
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <h5 class="text-xs sm:text-sm font-bold ${t.earned ? 'text-[#39C98A]' : 'text-[#E8F1FF]'} truncate">${esc(t.name)}</h5>
-            ${tags.join('')}
+    <div class="rounded-xl p-3.5 border transition ${t.earned ? 'bg-[#39C98A]/[0.08] border-[#39C98A]/30' : 'bg-[#17263C] border-white/[0.06] hover:border-white/[0.14]'}">
+      <div class="flex items-start gap-3.5">
+        <label class="pt-0.5 cursor-pointer shrink-0">
+          <input type="checkbox" ${t.earned ? 'checked' : ''} onchange="PlatDex.toggleTrophy('${esc(gameId)}', '${esc(t.id)}')" class="w-4 h-4 accent-[#39C98A] rounded cursor-pointer">
+        </label>
+        ${t.icon ? `<img src="${esc(t.icon)}" referrerpolicy="no-referrer" class="w-11 h-11 rounded-lg bg-[#080D18] object-cover shrink-0 ${t.earned ? '' : 'opacity-50 grayscale'}">` : `<div class="w-11 h-11 rounded-lg bg-[#101A2B] flex items-center justify-center shrink-0">${trophySvg(t.type, 'w-5 h-5')}</div>`}
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <h5 class="text-xs sm:text-sm font-bold ${t.earned ? 'text-[#39C98A]' : 'text-[#E8F1FF]'}">${esc(t.name)}</h5>
+              ${tags.join('')}
+            </div>
+            <div class="shrink-0">${trophySvg(t.type, 'w-4 h-4')}</div>
           </div>
-          ${trophySvg(t.type, 'w-4 h-4')}
-        </div>
-        <p class="text-xs text-[#8DA4C3] mt-0.5 leading-relaxed">${esc(t.detail || (t.hidden ? 'Trofeo oculto' : 'Sin descripción'))}</p>
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-[#8DA4C3] mt-2">
-          <span>${t.rarity ? `Rareza: ${t.rarity}%` : (t.custom ? 'Registro manual' : '')}</span>
-          <div class="flex items-center gap-3">
-            <span>${t.earned && t.earnedDate ? formatShortDate(t.earnedDate) : (t.earned ? 'Conseguido' : 'Pendiente')}</span>
-            ${t.custom ? `<button type="button" onclick="PlatDex.deleteManualTrophy('${esc(gameId)}', '${esc(t.id)}')" class="text-[#E45C67] hover:underline">Eliminar</button>` : ''}
+          <p class="text-xs text-[#8DA4C3] mt-0.5 leading-relaxed">${esc(t.detail || (t.hidden ? 'Trofeo oculto' : 'Sin descripción'))}</p>
+          ${t.quickTip ? `<p class="text-[11px] text-[#4BA8FF]/90 mt-1 leading-snug">↳ ${esc(t.quickTip)}</p>` : ''}
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-[#8DA4C3] mt-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${guide ? `
+                <button type="button" onclick="PlatDex.toggleTrophyGuide('${esc(gameId)}', '${esc(t.id)}')" class="font-sans px-2.5 py-1 rounded-lg bg-[#0070D1]/20 hover:bg-[#0070D1]/35 border border-[#4BA8FF]/35 text-[#4BA8FF] text-[11px] font-semibold transition">
+                  ${isExpanded ? 'Ocultar guía guardada' : 'Ver guía guardada'}
+                </button>
+              ` : `
+                <button type="button" ${isLoadingGuide ? 'disabled' : ''} onclick="PlatDex.askTrophyGuide('${esc(gameId)}', '${esc(t.id)}', false)" class="font-sans px-2.5 py-1 rounded-lg bg-[#101A2B] hover:bg-[#1E3049] disabled:opacity-60 border border-[#4BA8FF]/30 text-[#4BA8FF] text-[11px] font-semibold transition">
+                  ${isLoadingGuide ? 'Consultando guía...' : (isSw ? '¿Cómo sacar este hito? (IA)' : '¿Cómo sacar este trofeo? (IA)')}
+                </button>
+              `}
+              ${!t.earned ? `
+                <button type="button" onclick="PlatDex.addTrophyToChecklist('${esc(gameId)}', '${esc(t.id)}')" class="font-sans px-2 py-1 rounded-lg border text-[11px] font-semibold transition ${inChecklist ? 'bg-[#39C98A]/10 border-[#39C98A]/30 text-[#39C98A]' : 'bg-[#101A2B] hover:bg-[#1E3049] border-white/10 text-[#8DA4C3] hover:text-white'}">
+                  ${inChecklist ? '✓ En Checklist' : '+ Al Checklist'}
+                </button>
+              ` : ''}
+              <span class="pl-1">${t.rarity ? `Rareza: ${t.rarity}%` : (t.aiGenerated ? 'Lista IA' : (t.custom ? 'Registro manual' : ''))}</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span>${t.earned && t.earnedDate ? formatShortDate(t.earnedDate) : (t.earned ? 'Conseguido' : 'Pendiente')}</span>
+              ${(t.custom || t.aiGenerated) ? `<button type="button" onclick="PlatDex.deleteManualTrophy('${esc(gameId)}', '${esc(t.id)}')" class="text-[#E45C67] hover:underline">Eliminar</button>` : ''}
+            </div>
           </div>
+          ${(guide && isExpanded) ? renderTrophyGuidePanel(gameId, t, guide) : ''}
         </div>
       </div>
     </div>
@@ -249,28 +405,51 @@ function renderTrophyItem(gameId, t) {
 export async function syncGameTrophiesFromPsn(gameId, onDone) {
   const g = getGameById(gameId);
   if (!g) return;
-  trophyUIState.loadingGameId = String(g.id);
+  const gameKey = String(g.id);
+  trophyUIState.loadingGameId = gameKey;
   onDone();
   try {
     const rawList = await callApi('obtenerTrofeosDeJuego', [g.id, g.title, g.platform, g.psnMeta || '']);
-    const existing = state.trophiesByGame[String(g.id)] || [];
-    const customOnes = existing.filter((t) => t.custom);
-    const synced = (rawList || []).map((t, idx) => ({
-      id: t.trophyId != null ? String(t.trophyId) : `psn_${idx}`,
-      name: t.name || 'Trofeo',
-      detail: t.detail || '',
-      type: t.type || 'bronze',
-      rarity: t.rarity || '',
-      earned: Boolean(t.earned),
-      earnedDate: t.earnedDate || '',
-      icon: t.icon || '',
-      hidden: Boolean(t.hidden),
-      dlc: t.dlc || false,
-      missable: false,
-      online: false,
-      custom: false
-    }));
-    state.trophiesByGame[String(g.id)] = [...synced, ...customOnes];
+    const existing = state.trophiesByGame[gameKey] || [];
+    const prevMeta = getTrophyMeta(gameKey) || {};
+    const customOnes = existing.filter((t) => t.custom && !t.aiGenerated);
+
+    // Conservar etiquetas útiles (perdible, online, categoría, quickTip, targetCount) si ya existían
+    const metaByName = {};
+    existing.forEach((t) => {
+      const nk = normalizeTrophyKey(t.name);
+      if (nk) metaByName[nk] = t;
+    });
+
+    const synced = (rawList || []).map((t, idx) => {
+      const prev = metaByName[normalizeTrophyKey(t.name)];
+      return {
+        id: t.id != null ? String(t.id) : (t.trophyId != null ? String(t.trophyId) : `psn_${idx}`),
+        name: t.name || 'Trofeo',
+        detail: t.detail || '',
+        type: t.type || 'bronze',
+        category: (prev && prev.category) || '',
+        quickTip: (prev && prev.quickTip) || '',
+        targetCount: (prev && Number(prev.targetCount)) || 1,
+        rarity: t.rarity || '',
+        earned: Boolean(t.earned),
+        earnedDate: t.earnedDate || '',
+        icon: t.icon || '',
+        hidden: Boolean(t.hidden),
+        dlc: t.dlc || false,
+        missable: Boolean(prev && prev.missable),
+        online: Boolean(prev && prev.online),
+        custom: false,
+        aiGenerated: false
+      };
+    });
+    state.trophiesByGame[gameKey] = [...synced, ...customOnes];
+    setTrophyMeta(gameKey, {
+      ...prevMeta,
+      note: `Sincronizado desde PSN (${synced.length} trofeos)`,
+      sourceType: 'psn',
+      generatedAt: new Date().toISOString()
+    });
     recalculateGameProgressFromTrophies(g.id, false);
     await saveState();
     notify(`Sincronizados ${synced.length} trofeos de PSN`, 'success');
@@ -280,6 +459,160 @@ export async function syncGameTrophiesFromPsn(gameId, onDone) {
     trophyUIState.loadingGameId = null;
     onDone();
   }
+}
+
+export async function enrichGameTrophiesWithAI(gameId, onDone) {
+  const g = getGameById(gameId);
+  if (!g) return;
+  const gameKey = String(g.id);
+  const list = state.trophiesByGame[gameKey] || [];
+  if (!list.length) {
+    notify('Primero sincroniza o genera la lista de trofeos', 'error');
+    return;
+  }
+
+  trophyUIState.enrichingGameId = gameKey;
+  onDone();
+  try {
+    const payload = list.slice(0, 65).map((t) => ({
+      id: String(t.id),
+      type: t.type || 'bronze',
+      name: t.name || '',
+      detail: t.detail || ''
+    }));
+    const res = await callApi('enriquecerTrofeosConIA', [g.title, g.platform, payload]);
+    const tags = (res && Array.isArray(res.tags)) ? res.tags : [];
+    const byId = {};
+    tags.forEach((tg) => { byId[String(tg.id)] = tg; });
+
+    let taggedCount = 0;
+    let missablesFound = 0;
+    list.forEach((t) => {
+      const info = byId[String(t.id)];
+      if (!info) return;
+      if (info.category) t.category = info.category;
+      t.missable = Boolean(info.missable);
+      t.online = Boolean(info.online);
+      if (info.quickTip) t.quickTip = info.quickTip;
+      if (Number(info.targetCount) > 1) t.targetCount = Number(info.targetCount);
+      taggedCount++;
+      if (t.missable) missablesFound++;
+    });
+
+    const prevMeta = getTrophyMeta(gameKey) || {};
+    setTrophyMeta(gameKey, {
+      ...prevMeta,
+      sources: (res && res.sources) || prevMeta.sources || [],
+      grounded: Boolean(res && res.grounded),
+      enrichedAt: (res && res.generatedAt) || new Date().toISOString()
+    });
+    await saveState();
+    notify(`Clasificados ${taggedCount} trofeos (${missablesFound} perdibles detectados)`, 'success');
+  } catch (err) {
+    notify(err.message || 'No se pudieron clasificar los trofeos con IA', 'error');
+  } finally {
+    trophyUIState.enrichingGameId = null;
+    onDone();
+  }
+}
+
+export async function generateTrophyListWithAI(gameId, force, onDone) {
+  const g = getGameById(gameId);
+  if (!g) return;
+  const gameKey = String(g.id);
+  const existing = state.trophiesByGame[gameKey] || [];
+
+  if (existing.length && force && !confirm('¿Regenerar la lista con IA? Se conservará el estado "conseguido" de los elementos coincidentes y tus retos manuales.')) {
+    return;
+  }
+
+  trophyUIState.generatingListGameId = gameKey;
+  onDone();
+  try {
+    const res = await callApi('generarListaTrofeosIA', [g.title, g.platform]);
+    const aiList = (res && Array.isArray(res.trophies)) ? res.trophies : [];
+    if (!aiList.length) throw new Error('No se pudo obtener la lista real de trofeos/hitos.');
+
+    // Conservar avance marcado previamente por nombre y retos 100% manuales
+    const prevByName = {};
+    existing.forEach((t) => {
+      const nk = normalizeTrophyKey(t.name);
+      if (nk) prevByName[nk] = t;
+    });
+    const manualOnly = existing.filter((t) => t.custom && !t.aiGenerated);
+
+    const merged = aiList.map((t) => {
+      const prev = prevByName[normalizeTrophyKey(t.name)];
+      return {
+        ...t,
+        earned: prev ? Boolean(prev.earned) : false,
+        earnedDate: prev ? (prev.earnedDate || '') : ''
+      };
+    });
+
+    state.trophiesByGame[gameKey] = [...merged, ...manualOnly];
+    setTrophyMeta(gameKey, {
+      note: res.note || '',
+      sources: res.sources || [],
+      grounded: Boolean(res.grounded),
+      sourceType: 'ai',
+      generatedAt: res.generatedAt || new Date().toISOString()
+    });
+    recalculateGameProgressFromTrophies(g.id, false);
+    await saveState();
+    notify(`Lista generada: ${merged.length} ${isNintendo(g) ? 'hitos de 100%' : 'trofeos'} guardados`, 'success');
+  } catch (err) {
+    notify(err.message || 'Error generando lista con IA', 'error');
+  } finally {
+    trophyUIState.generatingListGameId = null;
+    onDone();
+  }
+}
+
+export async function fetchTrophyGuideWithAI(gameId, trophyId, force, onDone) {
+  const g = getGameById(gameId);
+  const list = state.trophiesByGame[String(gameId)] || [];
+  const t = list.find((x) => String(x.id) === String(trophyId));
+  if (!g || !t) return;
+
+  const uiKey = `${gameId}::${trophyId}`;
+  const existing = getTrophyGuide(gameId, t);
+  if (existing && !force) {
+    trophyUIState.expandedGuides[uiKey] = true;
+    onDone();
+    return;
+  }
+
+  trophyUIState.loadingTrophyGuides[uiKey] = true;
+  onDone();
+  try {
+    const guide = await callApi('obtenerGuiaTrofeoIndividualIA', [
+      g.title, g.platform, t.name, t.detail || '', t.type || 'trophy'
+    ]);
+    setTrophyGuide(gameId, t, guide);
+    let updatedTrophy = false;
+    if (guide && guide.missable && !t.missable) {
+      t.missable = true;
+      updatedTrophy = true;
+    }
+    if (guide && guide.suggestedCounter && Number(guide.suggestedCounter.targetCount) > 1 && (!t.targetCount || t.targetCount <= 1)) {
+      t.targetCount = Number(guide.suggestedCounter.targetCount);
+      updatedTrophy = true;
+    }
+    if (updatedTrophy) await saveState();
+    trophyUIState.expandedGuides[uiKey] = true;
+    notify('Mini-guía guardada en tu dispositivo', 'success');
+  } catch (err) {
+    notify(err.message || 'No se pudo consultar la guía del trofeo', 'error');
+  } finally {
+    delete trophyUIState.loadingTrophyGuides[uiKey];
+    onDone();
+  }
+}
+
+export function toggleTrophyGuidePanel(gameId, trophyId) {
+  const uiKey = `${gameId}::${trophyId}`;
+  trophyUIState.expandedGuides[uiKey] = !trophyUIState.expandedGuides[uiKey];
 }
 
 export function recalculateGameProgressFromTrophies(gameId, pushToSheets = true) {

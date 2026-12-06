@@ -1,12 +1,12 @@
 {
   "name": "PlatDex",
   "short_name": "PlatDex",
-  "description": "Backlog, trofeos PSN y 100% Nintendo",
+  "description": "Backlog, trofeos PSN, guías IA y 100% Nintendo",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#04050a",
-  "theme_color": "#04050a",
+  "background_color": "#080D18",
+  "theme_color": "#080D18",
   "icons": [
     {
       "src": "icon-512.png",

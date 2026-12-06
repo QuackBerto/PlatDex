@@ -2,6 +2,17 @@ const DB_NAME = 'PlatDexDB_v1';
 const STORE_NAME = 'app_state';
 const LS_FALLBACK_KEY = 'platdex_state_v3';
 
+const LEGACY_GENERIC_CHECKLIST_TEXTS = new Set([
+  'terminar la historia principal',
+  'conseguir todos los coleccionables',
+  'completar misiones secundarias',
+  'asegurar trofeos perdibles',
+  'completar desafíos especiales',
+  'completar desafios especiales',
+  'conseguir el resto de trofeos',
+  'obtener el platino'
+]);
+
 export const state = {
   // Remote synced data (Google Sheets / PSN / Gemini)
   games: [],
@@ -17,12 +28,26 @@ export const state = {
   },
   // Extended per-game metadata: { [gameId]: { genre, releaseDate, developer, hoursPlayed, rating, favorite, format, saga, personalNotes } }
   gameMeta: {},
-  // Per-game trophy lists (synced from PSN or manually managed): { [gameId]: [ { id, name, detail, type, rarity, earned, earnedDate, icon, dlc, missable, online, hidden, custom } ] }
+  // Per-game trophy lists (synced from PSN, generated with AI, or manually managed):
+  // { [gameId]: [ { id, name, detail, type, category, quickTip, targetCount, rarity, earned, earnedDate, icon, dlc, missable, online, hidden, custom, aiGenerated } ] }
   trophiesByGame: {},
-  // Per-game platinum checklist: { [gameId]: [ { id, text, done, linkedTrophyId } ] }
+  // Per-game trophy list metadata (AI note, grounded sources, enrichment status):
+  // { [gameId]: { note, sources, grounded, generatedAt, sourceType, enrichedAt } }
+  trophyMetaByGame: {},
+  // Per-game platinum checklist with collectible counters:
+  // { [gameId]: [ { id, category, text, detail, missable, targetCount, currentCount, done, linkedTrophyId, aiGenerated, custom } ] }
   checklistsByGame: {},
-  // Per-game roadmap steps: { [gameId]: { r1: true, ... } }
+  // Per-game checklist metadata (grounded sources, timestamp):
+  // { [gameId]: { sources, grounded, generatedAt } }
+  checklistMetaByGame: {},
+  // Per-game roadmap completion state (steps & subtasks): { [gameId]: { step_1: true, step_1_t_0: true, ... } }
   roadmapsByGame: {},
+  // Per-game AI full platinum/100% guides (grounded with Google Search):
+  // { [gameId]: { gameTitle, platform, isNintendo, overview, roadmap, sources, grounded, generatedAt } }
+  guidesByGame: {},
+  // Per-game individual trophy/milestone AI mini-guides:
+  // { [gameId]: { [trophyKey]: { trophyName, missable, missableNote, difficulty, location, steps, proTip, suggestedCounter, sources, grounded, generatedAt } } }
+  trophyGuidesByGame: {},
   // Goals: [ { id, title, target, current, unit, category, createdAt } ]
   goals: [],
   // Gaming Journal: [ { id, gameId, gameTitle, date, hours, summary, trophiesEarned, notes } ]
@@ -57,8 +82,29 @@ export const state = {
   trophyRoomFilter: { eco: 'all', year: 'all', diff: 'all', search: '', sort: 'recent' }
 };
 
+function isLegacyGenericItem(it) {
+  if (!it || it.aiGenerated || it.custom) return false;
+  const idStr = String(it.id || '');
+  const txt = String(it.text || '').trim().toLowerCase();
+  return /^def_\d+$/.test(idStr) || LEGACY_GENERIC_CHECKLIST_TEXTS.has(txt);
+}
+
+function cleanLegacyChecklistsMap(map) {
+  if (!map || typeof map !== 'object') return { map: {}, changed: false };
+  let changed = false;
+  const cleaned = {};
+  Object.keys(map).forEach((gameId) => {
+    const arr = map[gameId];
+    if (!Array.isArray(arr)) return;
+    const kept = arr.filter((it) => !isLegacyGenericItem(it));
+    if (kept.length !== arr.length) changed = true;
+    if (kept.length > 0) cleaned[gameId] = kept;
+  });
+  return { map: cleaned, changed };
+}
+
 function openDB() {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     if (!window.indexedDB) return resolve(null);
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = (e) => {
@@ -74,7 +120,7 @@ function openDB() {
 
 function getPersistablePayload() {
   return {
-    version: 3,
+    version: 5,
     savedAt: Date.now(),
     games: state.games,
     psnProfile: state.psnProfile,
@@ -83,8 +129,12 @@ function getPersistablePayload() {
     profile: state.profile,
     gameMeta: state.gameMeta,
     trophiesByGame: state.trophiesByGame,
+    trophyMetaByGame: state.trophyMetaByGame,
     checklistsByGame: state.checklistsByGame,
+    checklistMetaByGame: state.checklistMetaByGame,
     roadmapsByGame: state.roadmapsByGame,
+    guidesByGame: state.guidesByGame,
+    trophyGuidesByGame: state.trophyGuidesByGame,
     goals: state.goals,
     journal: state.journal,
     physical: state.physical,
@@ -110,8 +160,13 @@ export async function saveState() {
       localStorage.setItem(LS_FALLBACK_KEY + '_full', JSON.stringify(payload));
       return;
     }
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(payload, 'main');
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(payload, 'main');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
   } catch (e) {
     console.warn('Error saving to IndexedDB:', e);
   }
@@ -138,6 +193,7 @@ export async function loadState() {
     } catch (e) {}
   }
 
+  let needsResave = false;
   if (payload && typeof payload === 'object') {
     if (Array.isArray(payload.games)) state.games = payload.games;
     if (payload.psnProfile) state.psnProfile = payload.psnProfile;
@@ -146,14 +202,26 @@ export async function loadState() {
     if (payload.profile) state.profile = { ...state.profile, ...payload.profile };
     if (payload.gameMeta) state.gameMeta = payload.gameMeta;
     if (payload.trophiesByGame) state.trophiesByGame = payload.trophiesByGame;
-    if (payload.checklistsByGame) state.checklistsByGame = payload.checklistsByGame;
+    if (payload.trophyMetaByGame) state.trophyMetaByGame = payload.trophyMetaByGame;
+    if (payload.checklistsByGame) {
+      const res = cleanLegacyChecklistsMap(payload.checklistsByGame);
+      state.checklistsByGame = res.map;
+      if (res.changed) needsResave = true;
+    }
+    if (payload.checklistMetaByGame) state.checklistMetaByGame = payload.checklistMetaByGame;
     if (payload.roadmapsByGame) state.roadmapsByGame = payload.roadmapsByGame;
+    if (payload.guidesByGame) state.guidesByGame = payload.guidesByGame;
+    if (payload.trophyGuidesByGame) state.trophyGuidesByGame = payload.trophyGuidesByGame;
     if (Array.isArray(payload.goals)) state.goals = payload.goals;
     if (Array.isArray(payload.journal)) state.journal = payload.journal;
     if (Array.isArray(payload.physical)) state.physical = payload.physical;
     if (Array.isArray(payload.wishlist)) state.wishlist = payload.wishlist;
     if (Array.isArray(payload.collections)) state.collections = payload.collections;
     if (Array.isArray(payload.activity)) state.activity = payload.activity;
+  }
+
+  if (needsResave) {
+    await saveState();
   }
   return Boolean(payload && state.games.length > 0);
 }
@@ -169,11 +237,19 @@ export async function importBackupJson(jsonText) {
   }
   state.games = data.games;
   if (data.psnProfile) state.psnProfile = data.psnProfile;
+  if (data.curatorPS) state.curatorPS = data.curatorPS;
+  if (data.curatorSW) state.curatorSW = data.curatorSW;
   if (data.profile) state.profile = { ...state.profile, ...data.profile };
   if (data.gameMeta) state.gameMeta = data.gameMeta;
   if (data.trophiesByGame) state.trophiesByGame = data.trophiesByGame;
-  if (data.checklistsByGame) state.checklistsByGame = data.checklistsByGame;
+  if (data.trophyMetaByGame) state.trophyMetaByGame = data.trophyMetaByGame;
+  if (data.checklistsByGame) {
+    state.checklistsByGame = cleanLegacyChecklistsMap(data.checklistsByGame).map;
+  }
+  if (data.checklistMetaByGame) state.checklistMetaByGame = data.checklistMetaByGame;
   if (data.roadmapsByGame) state.roadmapsByGame = data.roadmapsByGame;
+  if (data.guidesByGame) state.guidesByGame = data.guidesByGame;
+  if (data.trophyGuidesByGame) state.trophyGuidesByGame = data.trophyGuidesByGame;
   if (Array.isArray(data.goals)) state.goals = data.goals;
   if (Array.isArray(data.journal)) state.journal = data.journal;
   if (Array.isArray(data.physical)) state.physical = data.physical;
@@ -206,6 +282,64 @@ export function getGameMeta(id) {
 export function setGameMeta(id, patch) {
   const k = String(id);
   state.gameMeta[k] = { ...(state.gameMeta[k] || {}), ...patch };
+  saveState();
+}
+
+// ==================== GUÍAS, CHECKLISTS Y MINI-GUÍAS (IndexedDB) ====================
+
+export function normalizeTrophyKey(name) {
+  return String(name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+export function getGameGuide(gameId) {
+  return state.guidesByGame[String(gameId)] || null;
+}
+
+export function setGameGuide(gameId, guide) {
+  state.guidesByGame[String(gameId)] = guide;
+  saveState();
+}
+
+export function getTrophyGuide(gameId, trophy) {
+  if (!trophy) return null;
+  const map = state.trophyGuidesByGame[String(gameId)];
+  if (!map) return null;
+  const idKey = String(trophy.id || '');
+  if (idKey && map[idKey]) return map[idKey];
+  const nameKey = 'name_' + normalizeTrophyKey(trophy.name);
+  if (nameKey !== 'name_' && map[nameKey]) return map[nameKey];
+  return null;
+}
+
+export function setTrophyGuide(gameId, trophy, guide) {
+  const gk = String(gameId);
+  if (!state.trophyGuidesByGame[gk]) state.trophyGuidesByGame[gk] = {};
+  const idKey = String((trophy && trophy.id) || '');
+  const nameKey = 'name_' + normalizeTrophyKey(trophy && trophy.name);
+  if (idKey) state.trophyGuidesByGame[gk][idKey] = guide;
+  if (nameKey !== 'name_') state.trophyGuidesByGame[gk][nameKey] = guide;
+  saveState();
+}
+
+export function getChecklistMeta(gameId) {
+  return state.checklistMetaByGame[String(gameId)] || null;
+}
+
+export function setChecklistMeta(gameId, meta) {
+  state.checklistMetaByGame[String(gameId)] = meta;
+  saveState();
+}
+
+export function getTrophyMeta(gameId) {
+  return state.trophyMetaByGame[String(gameId)] || null;
+}
+
+export function setTrophyMeta(gameId, meta) {
+  state.trophyMetaByGame[String(gameId)] = meta;
   saveState();
 }
 

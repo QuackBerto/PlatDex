@@ -1,7 +1,40 @@
-import { STATUSES, DEFAULT_ROADMAP_STEPS, DEFAULT_CHECKLIST_ITEMS } from './config.js';
-import { state, getGameById, getGameMeta, isNintendo } from './store.js';
+import { STATUSES, CHECKLIST_CATEGORIES } from './config.js';
+import {
+  state, getGameById, getGameMeta, getGameGuide, getChecklistMeta, isNintendo
+} from './store.js';
 import { esc, renderCover, cleanCoverUrl, statusBadge, platformBadge, formatShortDate } from './ui.js';
-import { renderGameTrophiesTab } from './trophies.js';
+import { renderGameTrophiesTab, computeTrophyStats } from './trophies.js';
+
+export const guideUIState = {
+  loadingGuideGameId: null,
+  loadingChecklistGameId: null,
+  checklistFilter: 'all'
+};
+
+function safeExternalUrl(url) {
+  const s = String(url || '').trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+}
+
+function renderSourcesBar(sources, grounded, generatedAt) {
+  const valid = (Array.isArray(sources) ? sources : []).filter((s) => safeExternalUrl(s && s.url));
+  if (!valid.length && !generatedAt) return '';
+  return `
+    <div class="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8DA4C3]">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${grounded ? 'bg-[#39C98A]/15 text-[#39C98A] border border-[#39C98A]/30' : 'bg-white/5 text-[#8DA4C3] border border-white/10'}">
+          ${grounded ? 'Verificado con Google Search' : 'Generado con Gemini IA'}
+        </span>
+        ${valid.map((s) => `
+          <a href="${esc(safeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded-md bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.08] text-[#4BA8FF] hover:underline truncate max-w-[180px]" title="${esc(s.title)}">
+            ${esc(s.title)}
+          </a>
+        `).join('')}
+      </div>
+      ${generatedAt ? `<span class="font-mono text-[10px]">Guardado: ${formatShortDate(generatedAt)}</span>` : ''}
+    </div>
+  `;
+}
 
 export function evaluatePlatinum(g) {
   const diff = Number(g.difficulty) || 5;
@@ -29,6 +62,88 @@ export function evaluatePlatinum(g) {
   return { label: 'Poco recomendable', tone: 'text-[#E45C67] bg-[#E45C67]/15 border-[#E45C67]/35', reasons };
 }
 
+function renderActivePlatinumHud(g) {
+  const key = String(g.id);
+  const isSw = isNintendo(g);
+  const trophies = state.trophiesByGame[key] || [];
+  const tStats = computeTrophyStats(trophies);
+  const missablePending = trophies.filter((t) => t.missable && !t.earned).length;
+
+  const rawChecklist = Array.isArray(state.checklistsByGame[key]) ? state.checklistsByGame[key] : [];
+  const chkDone = rawChecklist.filter((it) => {
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const cur = it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0);
+    return cur >= target;
+  }).length;
+  const chkPct = rawChecklist.length
+    ? Math.round((rawChecklist.reduce((acc, it) => {
+        const target = Math.max(1, Number(it.targetCount) || 1);
+        const cur = Math.max(0, Math.min(target, it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0)));
+        return acc + (cur / target);
+      }, 0) / rawChecklist.length) * 100)
+    : 0;
+
+  const guide = getGameGuide(key);
+  const steps = (guide && Array.isArray(guide.roadmap)) ? guide.roadmap : [];
+  const roadmapState = state.roadmapsByGame[key] || {};
+  const stepsDone = steps.filter((st) => Boolean(roadmapState[st.id])).length;
+  const nextStep = steps.find((st) => !roadmapState[st.id]) || null;
+  const isLoadingGuide = guideUIState.loadingGuideGameId === key;
+
+  return `
+    <div class="pd-card p-4 border-[#4BA8FF]/20 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full ${g.status === 'Jugando' ? 'bg-[#39C98A] animate-pulse' : 'bg-[#4BA8FF]'}"></span>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-[#E8F1FF]">${isSw ? 'Modo 100% Activo' : 'Modo Platino Activo'}</span>
+          ${missablePending > 0 ? `<span class="px-2 py-0.5 rounded-full bg-[#E7B957]/15 border border-[#E7B957]/35 text-[#E7B957] text-[10px] font-bold">${missablePending} perdible${missablePending > 1 ? 's' : ''} pendiente${missablePending > 1 ? 's' : ''}</span>` : ''}
+        </div>
+        ${!guide ? `
+          <button type="button" ${isLoadingGuide ? 'disabled' : ''} onclick="PlatDex.setGameTab('guide');PlatDex.generateFullGuide('${esc(g.id)}', false);" class="px-3 py-1.5 rounded-lg bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-[11px] font-bold transition">
+            ${isLoadingGuide ? 'Armando guía IA...' : '⚡ Armar Guía + Checklist IA'}
+          </button>
+        ` : nextStep ? `
+          <button type="button" onclick="PlatDex.setGameTab('guide')" class="text-[11px] text-[#4BA8FF] hover:underline truncate max-w-xs sm:max-w-md text-left">
+            Siguiente fase: <b class="text-[#E8F1FF]">${esc(nextStep.phase || 'Paso')} · ${esc(nextStep.title)}</b> &rarr;
+          </button>
+        ` : `<span class="text-[11px] font-bold text-[#39C98A]">✓ Todas las fases de la ruta completadas</span>`}
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <button type="button" onclick="PlatDex.setGameTab('trophies')" class="rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] p-3 text-left transition">
+          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8DA4C3]">
+            <span>${isSw ? 'Hitos 100%' : 'Trofeos'}</span>
+            <span class="font-mono font-bold ${tStats.pct >= 100 && tStats.total > 0 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${tStats.total ? `${tStats.earned}/${tStats.total} (${tStats.pct}%)` : 'Sin cargar'}</span>
+          </div>
+          <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div class="bar-fill h-full ${tStats.pct >= 100 && tStats.total > 0 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${tStats.pct}%"></div>
+          </div>
+        </button>
+
+        <button type="button" onclick="PlatDex.setGameTab('checklist')" class="rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] p-3 text-left transition">
+          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8DA4C3]">
+            <span>Checklist / Coleccionables</span>
+            <span class="font-mono font-bold ${chkPct >= 100 && rawChecklist.length > 0 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${rawChecklist.length ? `${chkDone}/${rawChecklist.length} (${chkPct}%)` : 'Sin generar'}</span>
+          </div>
+          <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div class="bar-fill h-full ${chkPct >= 100 && rawChecklist.length > 0 ? 'bg-[#39C98A]' : 'bg-[#39C98A]'}" style="width:${chkPct}%"></div>
+          </div>
+        </button>
+
+        <button type="button" onclick="PlatDex.setGameTab('guide')" class="rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] p-3 text-left transition">
+          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8DA4C3]">
+            <span>Ruta paso a paso</span>
+            <span class="font-mono font-bold ${steps.length && stepsDone === steps.length ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${steps.length ? `${stepsDone}/${steps.length} fases` : 'Sin generar'}</span>
+          </div>
+          <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div class="bar-fill h-full ${steps.length && stepsDone === steps.length ? 'bg-[#39C98A]' : 'bg-[#0070D1]'}" style="width:${steps.length ? Math.round((stepsDone / steps.length) * 100) : 0}%"></div>
+          </div>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 export function renderGameDetail() {
   const g = getGameById(state.activeGameId);
   if (!g) {
@@ -45,15 +160,15 @@ export function renderGameDetail() {
 
   const tabs = [
     { id: 'summary', label: 'Resumen' },
-    { id: 'trophies', label: isSw ? 'Logros Nintendo' : 'Trofeos' },
+    { id: 'trophies', label: isSw ? 'Hitos 100% (Nintendo)' : 'Trofeos' },
     { id: 'checklist', label: 'Checklist' },
-    { id: 'guide', label: 'Guía de platino' },
+    { id: 'guide', label: isSw ? 'Guía al 100%' : 'Guía de platino' },
     { id: 'journal', label: 'Diario' },
     { id: 'notes', label: 'Notas' }
   ];
 
   return `
-    <div class="space-y-6">
+    <div class="space-y-5">
       <!-- Breadcrumb -->
       <div class="flex items-center justify-between">
         <button type="button" onclick="PlatDex.navigate('library')" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8DA4C3] hover:text-white transition">
@@ -86,8 +201,9 @@ export function renderGameDetail() {
             </p>
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <button type="button" onclick="PlatDex.quickChangeStatus('${esc(g.id)}', 'Jugando')" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Marcar como Jugando</button>
-              <button type="button" onclick="PlatDex.setGameTab('trophies')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">${isSw ? 'Logros Nintendo' : 'Ver trofeos'}</button>
-              <button type="button" onclick="PlatDex.setGameTab('guide')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">Guía de platino</button>
+              <button type="button" onclick="PlatDex.setGameTab('trophies')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">${isSw ? 'Hitos 100%' : 'Ver trofeos'}</button>
+              <button type="button" onclick="PlatDex.setGameTab('checklist')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">Checklist</button>
+              <button type="button" onclick="PlatDex.setGameTab('guide')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#4BA8FF] text-xs font-semibold border border-[#4BA8FF]/30 transition">${isSw ? 'Guía 100%' : 'Guía de platino'}</button>
             </div>
           </div>
         </div>
@@ -99,6 +215,9 @@ export function renderGameDetail() {
           `).join('')}
         </div>
       </div>
+
+      <!-- Active Platinum Companion HUD -->
+      ${renderActivePlatinumHud(g)}
 
       <!-- Tab Content -->
       <div>
@@ -218,92 +337,336 @@ function renderSummaryTab(g, m) {
   `;
 }
 
+function getCategoryStyle(category) {
+  const c = String(category || '').toLowerCase();
+  if (c.includes('perdible')) return 'bg-[#E7B957]/15 text-[#E7B957] border-[#E7B957]/30';
+  if (c.includes('online') || c.includes('coop')) return 'bg-[#E45C67]/15 text-[#E45C67] border-[#E45C67]/30';
+  if (c.includes('coleccion')) return 'bg-[#4BA8FF]/15 text-[#4BA8FF] border-[#4BA8FF]/30';
+  if (c.includes('jefe')) return 'bg-[#E45C67]/15 text-[#E45C67] border-[#E45C67]/30';
+  if (c.includes('post') || c.includes('farm')) return 'bg-[#E7B957]/15 text-[#E7B957] border-[#E7B957]/30';
+  return 'bg-white/[0.07] text-[#8DA4C3] border-white/10';
+}
+
 function renderChecklistTab(g) {
   const key = String(g.id);
-  const items = state.checklistsByGame[key] || DEFAULT_CHECKLIST_ITEMS.map((text, idx) => ({ id: `def_${idx}`, text, done: false }));
+  const isSw = isNintendo(g);
+  const rawItems = Array.isArray(state.checklistsByGame[key]) ? state.checklistsByGame[key] : [];
+  const meta = getChecklistMeta(key);
+  const isLoading = guideUIState.loadingChecklistGameId === key || guideUIState.loadingGuideGameId === key;
+
+  // Normalize counters for backward compatibility
+  const items = rawItems.map((it) => {
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const current = Math.max(0, Math.min(target, it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0)));
+    return { ...it, category: it.category || 'General', targetCount: target, currentCount: current, done: current >= target };
+  });
+
   const doneCnt = items.filter((i) => i.done).length;
-  const pct = items.length ? Math.round((doneCnt / items.length) * 100) : 0;
+  const pct = items.length
+    ? Math.round((items.reduce((acc, it) => acc + (it.currentCount / it.targetCount), 0) / items.length) * 100)
+    : 0;
+  const collectiblesItems = items.filter((it) => it.targetCount > 1);
+  const totalCollCurrent = collectiblesItems.reduce((s, it) => s + it.currentCount, 0);
+  const totalCollTarget = collectiblesItems.reduce((s, it) => s + it.targetCount, 0);
+
+  const uniqueCats = Array.from(new Set(items.map((it) => it.category).filter(Boolean)));
+  const activeFilter = guideUIState.checklistFilter || 'all';
+
+  let filtered = items;
+  if (activeFilter === 'pending') filtered = items.filter((it) => !it.done);
+  else if (activeFilter === 'missable') filtered = items.filter((it) => it.missable || it.category.toLowerCase().includes('perdible'));
+  else if (activeFilter === 'counters') filtered = items.filter((it) => it.targetCount > 1);
+  else if (activeFilter !== 'all') filtered = items.filter((it) => it.category === activeFilter);
+
+  // Group filtered items by category
+  const grouped = {};
+  filtered.forEach((it) => {
+    const cat = it.category || 'General';
+    if (!grouped[cat]) grouped[cat] = [];
+    grouped[cat].push(it);
+  });
+  const groupKeys = Object.keys(grouped);
 
   return `
-    <div class="pd-card p-5 space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h3 class="text-base font-bold text-[#E8F1FF]">Checklist de requisitos de Platino</h3>
-          <p class="text-xs text-[#8DA4C3]">${doneCnt} de ${items.length} pasos completados (${pct}%)</p>
+    <div class="space-y-5">
+      <!-- Header & Controls -->
+      <div class="pd-card p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-[#E8F1FF]">${isSw ? 'Checklist real de 100%' : 'Checklist real de Platino'}</h3>
+            <p class="text-xs text-[#8DA4C3]">
+              ${items.length
+                ? `${doneCnt} de ${items.length} objetivos listos · ${pct}% progreso ponderado${totalCollTarget > 0 ? ` · Coleccionables: ${totalCollCurrent}/${totalCollTarget}` : ''}`
+                : 'Sin tareas aún. Genera un checklist real con contadores de coleccionables usando Google Search.'}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" ${isLoading ? 'disabled' : ''} onclick="PlatDex.generateChecklistAI('${esc(g.id)}', ${items.length > 0})" class="px-3.5 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">
+              ${isLoading ? 'Buscando datos reales...' : (items.length ? 'Regenerar Checklist IA' : 'Generar Checklist Real (IA)')}
+            </button>
+          </div>
         </div>
-        <form onsubmit="PlatDex.addChecklistItem(event, '${esc(g.id)}')" class="flex gap-2">
-          <input type="text" id="new-chk-text" required placeholder="Nueva tarea personalizada..." class="pd-input w-56 sm:w-64">
-          <button type="submit" class="px-4 py-2 rounded-xl bg-[#0070D1] text-white text-xs font-bold">+ Añadir</button>
+
+        ${items.length ? `
+          <div class="h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="bar-fill h-full ${pct >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${pct}%"></div>
+          </div>
+
+          <!-- Category Filter Pills -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-1">
+            ${[
+              { id: 'all', label: `Todos (${items.length})` },
+              { id: 'pending', label: `Pendientes (${items.length - doneCnt})` },
+              ...(collectiblesItems.length ? [{ id: 'counters', label: `Contadores (${collectiblesItems.length})` }] : []),
+              ...(items.some((i) => i.missable) ? [{ id: 'missable', label: 'Perdibles' }] : []),
+              ...uniqueCats.map((c) => ({ id: c, label: c }))
+            ].map((pill) => `
+              <button type="button" onclick="PlatDex.setChecklistFilter('${esc(pill.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${activeFilter === pill.id ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#101A2B] border-white/[0.08] text-[#8DA4C3] hover:text-white'}">${esc(pill.label)}</button>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        <!-- Manual Add Form (supports category & counter target) -->
+        <form onsubmit="PlatDex.addChecklistItem(event, '${esc(g.id)}')" class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-white/[0.06]">
+          <input type="text" id="new-chk-text" required placeholder="Añadir tarea o coleccionable (ej. Cuervos de Odín)..." class="pd-input sm:col-span-5">
+          <select id="new-chk-cat" class="pd-input sm:col-span-3">
+            ${CHECKLIST_CATEGORIES.map((cat) => `<option value="${esc(cat)}">${esc(cat)}</option>`).join('')}
+          </select>
+          <input type="number" id="new-chk-target" min="1" max="2000" value="1" title="Meta / total de coleccionables (1 = tarea simple)" placeholder="Meta (ej. 48)" class="pd-input font-mono sm:col-span-2">
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] text-[#E8F1FF] text-xs font-bold border border-white/10 sm:col-span-2 transition">+ Añadir</button>
         </form>
       </div>
 
-      <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
-        <div class="bar-fill h-full bg-[#39C98A]" style="width:${pct}%"></div>
-      </div>
-
-      <div class="space-y-2">
-        ${items.map((it) => `
-          <div class="flex items-center justify-between gap-3 p-3 rounded-xl border ${it.done ? 'bg-[#39C98A]/10 border-[#39C98A]/30' : 'bg-[#101A2B] border-white/[0.06]'}">
-            <label class="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
-              <input type="checkbox" ${it.done ? 'checked' : ''} onchange="PlatDex.toggleChecklistItem('${esc(g.id)}', '${esc(it.id)}')" class="w-4 h-4 accent-[#39C98A] cursor-pointer">
-              <span class="text-xs sm:text-sm ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-medium'}">${esc(it.text)}</span>
-            </label>
-            <button type="button" onclick="PlatDex.deleteChecklistItem('${esc(g.id)}', '${esc(it.id)}')" class="text-xs text-[#8DA4C3] hover:text-[#E45C67]">✕</button>
+      ${isLoading ? `
+        <div class="pd-card p-10 text-center space-y-2.5">
+          <div class="inline-block w-6 h-6 border-2 border-white/15 border-t-[#4BA8FF] rounded-full animate-spin"></div>
+          <p class="text-xs font-semibold text-[#E8F1FF]">Consultando PSNProfiles, PowerPyx y wikis para ${esc(g.title)}...</p>
+          <p class="text-[11px] text-[#8DA4C3]">Buscando coleccionables reales, cantidades exactas y perdibles.</p>
+        </div>
+      ` : !items.length ? `
+        <div class="pd-card p-10 text-center space-y-3">
+          <p class="text-sm font-bold text-[#E8F1FF]">Sin checklist específico para ${esc(g.title)}</p>
+          <p class="text-xs text-[#8DA4C3] max-w-md mx-auto leading-relaxed">
+            Pulsa el botón para generar un checklist real con contadores <span class="font-mono text-[#4BA8FF]">- / +</span> para coleccionables, perdibles y jefes, o agrega tareas desde la pestaña de Trofeos.
+          </p>
+          <div class="flex flex-wrap justify-center gap-2 pt-1">
+            <button type="button" onclick="PlatDex.generateChecklistAI('${esc(g.id)}', false)" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Generar Checklist Real (IA)</button>
+            <button type="button" onclick="PlatDex.generateFullGuide('${esc(g.id)}', false)" class="px-4 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] text-[#4BA8FF] text-xs font-bold border border-[#4BA8FF]/30 transition">Generar Guía + Checklist</button>
           </div>
-        `).join('')}
+        </div>
+      ` : !groupKeys.length ? `
+        <div class="pd-card p-8 text-center text-xs text-[#8DA4C3]">No hay tareas en este filtro.</div>
+      ` : `
+        <div class="space-y-4">
+          ${groupKeys.map((cat) => {
+            const grp = grouped[cat];
+            const grpDone = grp.filter((i) => i.done).length;
+            return `
+              <div class="pd-card p-4 sm:p-5 space-y-2.5">
+                <div class="flex items-center justify-between border-b border-white/[0.06] pb-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getCategoryStyle(cat)}">${esc(cat)}</span>
+                  </div>
+                  <span class="text-[11px] font-mono text-[#8DA4C3]">${grpDone}/${grp.length}</span>
+                </div>
+                <div class="space-y-2">
+                  ${grp.map((it) => renderChecklistItemRow(g.id, it)).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+
+      ${meta ? `<div class="pd-card px-5 py-3">${renderSourcesBar(meta.sources, meta.grounded, meta.generatedAt)}</div>` : ''}
+    </div>
+  `;
+}
+
+function renderChecklistItemRow(gameId, it) {
+  const hasCounter = it.targetCount > 1;
+  const pct = hasCounter ? Math.round((it.currentCount / it.targetCount) * 100) : (it.done ? 100 : 0);
+
+  return `
+    <div class="p-3 rounded-xl border transition ${it.done ? 'bg-[#39C98A]/[0.09] border-[#39C98A]/30' : 'bg-[#101A2B] border-white/[0.06] hover:border-white/[0.12]'}">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="flex items-start gap-3 flex-1 min-w-0">
+          <input type="checkbox" ${it.done ? 'checked' : ''} onchange="PlatDex.toggleChecklistItem('${esc(gameId)}', '${esc(it.id)}')" class="mt-0.5 w-4 h-4 accent-[#39C98A] cursor-pointer shrink-0">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs sm:text-sm ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-semibold'}">${esc(it.text)}</span>
+              ${it.missable ? '<span class="px-1.5 py-0.5 rounded bg-[#E7B957]/15 text-[#E7B957] border border-[#E7B957]/30 text-[10px] font-bold">Perdible</span>' : ''}
+            </div>
+            ${it.detail ? `<p class="text-[11px] text-[#8DA4C3] mt-0.5 leading-relaxed">${esc(it.detail)}</p>` : ''}
+            ${hasCounter ? `
+              <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden max-w-xs">
+                <div class="bar-fill h-full ${it.done ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${pct}%"></div>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 shrink-0 pl-7 sm:pl-0">
+          ${hasCounter ? `
+            <div class="inline-flex items-center rounded-lg bg-[#080D18] border border-white/10 overflow-hidden">
+              <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', -1)" class="w-8 h-8 flex items-center justify-center text-sm font-bold text-[#8DA4C3] hover:text-white hover:bg-[#1E3049] transition" aria-label="Restar 1">&minus;</button>
+              <button type="button" onclick="PlatDex.setChecklistCounterPrompt('${esc(gameId)}', '${esc(it.id)}')" title="Clic para escribir número exacto" class="px-2.5 h-8 font-mono text-xs font-bold ${it.done ? 'text-[#39C98A]' : 'text-[#4BA8FF]'} hover:bg-[#17263C] transition">
+                ${it.currentCount} / ${it.targetCount}
+              </button>
+              <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', 1)" class="w-8 h-8 flex items-center justify-center text-sm font-bold text-[#E8F1FF] hover:text-[#080D18] hover:bg-[#4BA8FF] transition" aria-label="Sumar 1">+</button>
+            </div>
+          ` : ''}
+          <button type="button" onclick="PlatDex.deleteChecklistItem('${esc(gameId)}', '${esc(it.id)}')" class="w-7 h-7 rounded-lg text-xs text-[#8DA4C3] hover:text-[#E45C67] hover:bg-[#E45C67]/10 flex items-center justify-center transition" title="Eliminar">✕</button>
+        </div>
       </div>
     </div>
   `;
 }
 
 function renderGuideTab(g) {
-  const b = g.briefing || null;
-  const roadmap = state.roadmapsByGame[String(g.id)] || {};
+  const key = String(g.id);
+  const isSw = isNintendo(g);
+  const guide = getGameGuide(key);
+  const ov = (guide && guide.overview) || g.briefing || null;
+  const steps = (guide && Array.isArray(guide.roadmap)) ? guide.roadmap : [];
+  const roadmapState = state.roadmapsByGame[key] || {};
+  const isLoading = guideUIState.loadingGuideGameId === key;
+
+  const doneSteps = steps.filter((st) => Boolean(roadmapState[st.id])).length;
+  const roadmapPct = steps.length ? Math.round((doneSteps / steps.length) * 100) : 0;
 
   return `
     <div class="space-y-5">
-      <!-- Briefing IA -->
+      <!-- Action & Tactical Overview Card -->
       <div class="pd-card p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-bold text-[#E8F1FF]">Ficha táctica del Platino</h3>
-            <p class="text-xs text-[#8DA4C3]">Resumen sin spoilers generado con Gemini y guardado en tu hoja</p>
+            <h3 class="text-base font-bold text-[#E8F1FF]">${isSw ? 'Guía táctica de 100% (IA + Google Search)' : 'Guía táctica de Platino (IA + Google Search)'}</h3>
+            <p class="text-xs text-[#8DA4C3]">Ruta específica, perdibles y checklist con coleccionables reales guardados en IndexedDB</p>
           </div>
-          <button type="button" id="btn-gen-guide" onclick="PlatDex.generateBriefing('${esc(g.id)}', ${Boolean(b)})" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">${b ? 'Regenerar Briefing IA' : 'Generar Briefing IA'}</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-gen-full-guide" ${isLoading ? 'disabled' : ''} onclick="PlatDex.generateFullGuide('${esc(g.id)}', ${Boolean(guide)})" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">
+              ${isLoading ? 'Investigando guía real...' : (guide ? 'Regenerar Guía + Checklist IA' : 'Generar Guía Real + Checklist IA')}
+            </button>
+          </div>
         </div>
 
-        ${b ? `
-          <div class="rounded-xl bg-[#101A2B] border border-[#4BA8FF]/30 p-4">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Consejo de arranque</p>
-            <p class="text-sm font-semibold text-[#E8F1FF] mt-1">${esc(b.startTip || '')}</p>
+        ${isLoading ? `
+          <div class="rounded-xl bg-[#101A2B] border border-[#4BA8FF]/30 p-6 text-center space-y-2">
+            <div class="inline-block w-6 h-6 border-2 border-white/15 border-t-[#4BA8FF] rounded-full animate-spin"></div>
+            <p class="text-xs font-semibold text-[#E8F1FF]">Consultando PSNProfiles, PowerPyx y wikis de ${esc(g.title)}...</p>
+            <p class="text-[11px] text-[#8DA4C3]">Construyendo ruta paso a paso real y checklist con contadores de coleccionables.</p>
           </div>
+        ` : ov ? `
+          ${ov.startTip ? `
+            <div class="rounded-xl bg-[#101A2B] border border-[#4BA8FF]/30 p-4">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Consejo de arranque</p>
+              <p class="text-sm font-semibold text-[#E8F1FF] mt-1 leading-relaxed">${esc(ov.startTip)}</p>
+            </div>
+          ` : ''}
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-white/[0.06]"><p class="text-[10px] uppercase text-[#8DA4C3]">Partidas</p><p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(b.runs || '-')}</p></div>
-            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-white/[0.06]"><p class="text-[10px] uppercase text-[#8DA4C3]">Dificultad</p><p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(b.difficultyReq || '-')}</p></div>
-            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-[#E7B957]/25"><p class="text-[10px] uppercase text-[#E7B957]">Perdibles</p><p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(b.missables || '-')}</p></div>
-            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-white/[0.06]"><p class="text-[10px] uppercase text-[#8DA4C3]">Online / Coop</p><p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(b.online || '-')}</p></div>
+            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-white/[0.06]">
+              <p class="text-[10px] uppercase text-[#8DA4C3]">Partidas${ov.estimatedHours ? ' · Duración' : ''}</p>
+              <p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(ov.runs || '-')}${ov.estimatedHours ? ` (${esc(ov.estimatedHours)})` : ''}</p>
+            </div>
+            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-white/[0.06]">
+              <p class="text-[10px] uppercase text-[#8DA4C3]">Dificultad${ov.difficulty ? ` (${esc(ov.difficulty)})` : ''}</p>
+              <p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(ov.difficultyReq || '-')}</p>
+            </div>
+            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-[#E7B957]/25">
+              <p class="text-[10px] uppercase text-[#E7B957]">Perdibles</p>
+              <p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(ov.missables || '-')}</p>
+            </div>
+            <div class="rounded-xl bg-[#101A2B] p-3.5 border border-white/[0.06]">
+              <p class="text-[10px] uppercase text-[#8DA4C3]">Online / Coop</p>
+              <p class="text-xs font-semibold text-[#E8F1FF] mt-1">${esc(ov.online || '-')}</p>
+            </div>
           </div>
-        ` : `<p class="text-xs text-[#8DA4C3]">Presiona "Generar Briefing IA" para consultar partidas necesarias, perdibles, online y consejo inicial.</p>`}
+          ${guide ? renderSourcesBar(guide.sources, guide.grounded, guide.generatedAt) : ''}
+        ` : `
+          <div class="rounded-xl bg-[#101A2B] border border-white/[0.08] p-6 text-center space-y-2.5">
+            <p class="text-sm font-bold text-[#E8F1FF]">Aún no has generado la guía real de ${esc(g.title)}</p>
+            <p class="text-xs text-[#8DA4C3] max-w-lg mx-auto leading-relaxed">
+              Pulsa <b class="text-[#E8F1FF]">"Generar Guía Real + Checklist IA"</b> para consultar información real en la web (PSNProfiles, PowerPyx y wikis) y crear una ruta paso a paso exclusiva para este juego junto con su checklist de coleccionables.
+            </p>
+          </div>
+        `}
       </div>
 
-      <!-- 7-Step Interactive Roadmap -->
-      <div class="pd-card p-5 space-y-3">
-        <h3 class="text-base font-bold text-[#E8F1FF]">Ruta recomendada paso a paso</h3>
-        <div class="space-y-2">
-          ${DEFAULT_ROADMAP_STEPS.map((st) => {
-            const done = Boolean(roadmap[st.id]);
-            return `
-              <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${done ? 'bg-[#39C98A]/10 border-[#39C98A]/30' : 'bg-[#101A2B] border-white/[0.06] hover:border-white/[0.14]'}">
-                <input type="checkbox" ${done ? 'checked' : ''} onchange="PlatDex.toggleRoadmapStep('${esc(g.id)}', '${st.id}')" class="mt-0.5 w-4 h-4 accent-[#39C98A] cursor-pointer">
-                <div>
-                  <p class="text-xs sm:text-sm font-bold ${done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF]'}">${st.title}</p>
-                  <p class="text-xs text-[#8DA4C3] mt-0.5">${st.desc}</p>
+      <!-- Game-Specific Interactive Roadmap -->
+      ${steps.length ? `
+        <div class="pd-card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-[#E8F1FF]">Ruta paso a paso para ${esc(g.title)}</h3>
+              <p class="text-xs text-[#8DA4C3]">${doneSteps} de ${steps.length} fases completadas (${roadmapPct}%)</p>
+            </div>
+            <button type="button" onclick="PlatDex.setGameTab('checklist')" class="px-3 py-1.5 rounded-lg bg-[#101A2B] hover:bg-[#1E3049] border border-white/10 text-xs font-semibold text-[#4BA8FF] transition">
+              Ir al Checklist &rarr;
+            </button>
+          </div>
+
+          <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div class="bar-fill h-full ${roadmapPct >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${roadmapPct}%"></div>
+          </div>
+
+          <div class="space-y-3">
+            ${steps.map((st, idx) => {
+              const done = Boolean(roadmapState[st.id]);
+              const tasks = Array.isArray(st.keyTasks) ? st.keyTasks : [];
+              const focusList = Array.isArray(st.focusTrophies) ? st.focusTrophies : [];
+              return `
+                <div class="p-4 rounded-xl border transition ${done ? 'bg-[#39C98A]/[0.08] border-[#39C98A]/30' : 'bg-[#101A2B] border-white/[0.08]'}">
+                  <div class="flex items-start gap-3">
+                    <input type="checkbox" ${done ? 'checked' : ''} onchange="PlatDex.toggleRoadmapStep('${esc(g.id)}', '${esc(st.id)}')" class="mt-1 w-4 h-4 accent-[#39C98A] cursor-pointer shrink-0">
+                    <div class="flex-1 min-w-0 space-y-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[#0070D1]/20 text-[#4BA8FF] border border-[#4BA8FF]/30">${esc(st.phase || ('Paso ' + (idx + 1)))}</span>
+                        <h4 class="text-xs sm:text-sm font-bold ${done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF]'}">${esc(st.title)}</h4>
+                      </div>
+                      ${st.summary ? `<p class="text-xs text-[#8DA4C3] leading-relaxed">${esc(st.summary)}</p>` : ''}
+                      ${st.warning ? `
+                        <div class="rounded-lg bg-[#E7B957]/10 border border-[#E7B957]/30 px-3 py-2 text-[11px] text-[#E7B957]">
+                          <b>Alerta:</b> ${esc(st.warning)}
+                        </div>
+                      ` : ''}
+                      ${focusList.length ? `
+                        <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <span class="text-[10px] uppercase tracking-wider text-[#8DA4C3] font-bold">${isSw ? 'Hitos clave:' : 'Trofeos clave:'}</span>
+                          ${focusList.map((ft) => `
+                            <button type="button" onclick="PlatDex.focusTrophySearch('${esc(ft)}')" title="Buscar en la pestaña de trofeos" class="px-2 py-0.5 rounded-md bg-[#17263C] hover:bg-[#0070D1]/30 border border-[#4BA8FF]/25 text-[10px] font-semibold text-[#4BA8FF] transition">
+                              ${esc(ft)}
+                            </button>
+                          `).join('')}
+                        </div>
+                      ` : ''}
+                      ${tasks.length ? `
+                        <div class="pt-1 space-y-1.5">
+                          ${tasks.map((tk, tIdx) => {
+                            const tkKey = `${st.id}_t_${tIdx}`;
+                            const tkDone = Boolean(roadmapState[tkKey]);
+                            return `
+                              <label class="flex items-start gap-2 text-xs cursor-pointer">
+                                <input type="checkbox" ${tkDone ? 'checked' : ''} onchange="PlatDex.toggleRoadmapSubtask('${esc(g.id)}', '${esc(st.id)}', ${tIdx})" class="mt-0.5 w-3.5 h-3.5 accent-[#4BA8FF] cursor-pointer shrink-0">
+                                <span class="${tkDone ? 'line-through text-[#8DA4C3]/70' : 'text-[#E8F1FF]/90'}">${esc(tk)}</span>
+                              </label>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
                 </div>
-              </label>
-            `;
-          }).join('')}
+              `;
+            }).join('')}
+          </div>
         </div>
-      </div>
+      ` : (!isLoading && ov) ? `
+        <div class="pd-card p-6 text-center space-y-3">
+          <p class="text-xs text-[#8DA4C3]">Tienes el resumen rápido guardado, pero aún no generas la ruta paso a paso específica ni el checklist con contadores.</p>
+          <button type="button" onclick="PlatDex.generateFullGuide('${esc(g.id)}', true)" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Generar ruta específica + checklist (IA)</button>
+        </div>
+      ` : ''}
     </div>
   `;
 }

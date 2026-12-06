@@ -1,18 +1,20 @@
-import { PLATFORMS, STATUSES, DEFAULT_CHECKLIST_ITEMS } from './config.js';
+import { PLATFORMS, STATUSES } from './config.js';
 import { callApi } from './api.js';
 import {
   state, loadState, saveState, exportBackupJson, importBackupJson,
-  getGameById, getGameMeta, setGameMeta, isNintendo, logActivity
+  getGameById, getGameMeta, setGameMeta, setGameGuide, setChecklistMeta,
+  getTrophyGuide, normalizeTrophyKey, isNintendo, logActivity
 } from './store.js';
 import {
   esc, renderSidebar, notify, openModal, closeModal, celebrate, cleanCoverUrl, renderCover
 } from './ui.js';
 import { renderDashboard } from './dashboard.js';
 import { renderLibrary } from './library.js';
-import { renderGameDetail } from './gameDetail.js';
+import { renderGameDetail, guideUIState } from './gameDetail.js';
 import {
-  trophyUIState, syncGameTrophiesFromPsn, recalculateGameProgressFromTrophies,
-  renderTrophyRoom, onHallScroll, focusHallCard, stepHall
+  trophyUIState, syncGameTrophiesFromPsn, enrichGameTrophiesWithAI, generateTrophyListWithAI,
+  fetchTrophyGuideWithAI, toggleTrophyGuidePanel,
+  recalculateGameProgressFromTrophies, renderTrophyRoom, onHallScroll, focusHallCard, stepHall
 } from './trophies.js';
 import { backlogUI, renderBacklog, renderGoals } from './backlog.js';
 import { renderWishlist, renderPhysical, renderJournal, renderCollections } from './collections.js';
@@ -69,6 +71,49 @@ function updateCoversButton() {
     btn.classList.add('hidden');
     btn.classList.remove('flex');
   }
+}
+
+function mergeAiChecklistPreservingProgress(existingList, incomingAiItems) {
+  const prev = Array.isArray(existingList) ? existingList : [];
+  const customOnly = prev.filter((it) => it.custom && !it.aiGenerated);
+  const prevByKey = {};
+  prev.forEach((it) => {
+    const k = normalizeTrophyKey(it.text);
+    if (k) prevByKey[k] = it;
+  });
+
+  const mergedAi = (Array.isArray(incomingAiItems) ? incomingAiItems : []).map((it) => {
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const old = prevByKey[normalizeTrophyKey(it.text)];
+    let current = 0;
+    if (old) {
+      const oldCur = old.currentCount != null ? Number(old.currentCount) : (old.done ? target : 0);
+      current = Math.max(0, Math.min(target, oldCur));
+    }
+    return {
+      ...it,
+      category: it.category || 'General',
+      targetCount: target,
+      currentCount: current,
+      done: current >= target,
+      aiGenerated: true
+    };
+  });
+
+  return [...mergedAi, ...customOnly];
+}
+
+function mapTrophyCategoryToChecklist(cat, missable, online) {
+  if (missable) return 'Perdibles';
+  if (online) return 'Online / Coop';
+  const c = String(cat || '').toLowerCase();
+  if (c.includes('coleccion')) return 'Coleccionables';
+  if (c.includes('jefe')) return 'Jefes';
+  if (c.includes('historia')) return 'Historia';
+  if (c.includes('secundar')) return 'Misiones secundarias';
+  if (c.includes('combate') || c.includes('habilidad')) return 'Combate / Habilidades';
+  if (c.includes('post') || c.includes('farm')) return 'Post-game / Farmeo';
+  return 'General';
 }
 
 // Public Controller attached to window.PlatDex
@@ -146,10 +191,19 @@ window.PlatDex = {
     state.activeGameId = String(id);
     state.activeGameTab = tab;
     trophyUIState.aiStrategyHtml = '';
+    trophyUIState.expandedGuides = {};
+    trophyUIState.search = '';
+    guideUIState.checklistFilter = 'all';
     this.navigate('game-detail');
   },
   setGameTab(tab) {
     state.activeGameTab = tab;
+    renderCurrentView();
+  },
+  focusTrophySearch(query) {
+    trophyUIState.search = String(query || '').trim();
+    trophyUIState.filter = 'all';
+    state.activeGameTab = 'trophies';
     renderCurrentView();
   },
   toggleFavorite(id) {
@@ -259,6 +313,96 @@ window.PlatDex = {
   syncGameTrophiesFromPsn(id) {
     syncGameTrophiesFromPsn(id, () => renderCurrentView());
   },
+  enrichTrophiesAI(id) {
+    enrichGameTrophiesWithAI(id, () => renderCurrentView());
+  },
+  generateTrophyListAI(id, force) {
+    generateTrophyListWithAI(id, Boolean(force), () => renderCurrentView());
+  },
+  askTrophyGuide(gameId, trophyId, force) {
+    fetchTrophyGuideWithAI(gameId, trophyId, Boolean(force), () => renderCurrentView());
+  },
+  toggleTrophyGuide(gameId, trophyId) {
+    toggleTrophyGuidePanel(gameId, trophyId);
+    renderCurrentView();
+  },
+  addTrophyToChecklist(gameId, trophyId) {
+    const k = String(gameId);
+    const tList = state.trophiesByGame[k] || [];
+    const t = tList.find((x) => String(x.id) === String(trophyId));
+    if (!t) return;
+
+    if (!Array.isArray(state.checklistsByGame[k])) state.checklistsByGame[k] = [];
+    const tKey = normalizeTrophyKey(t.name);
+    const exists = state.checklistsByGame[k].some((it) =>
+      (it.linkedTrophyId && String(it.linkedTrophyId) === String(t.id)) ||
+      (tKey && normalizeTrophyKey(it.text) === tKey)
+    );
+    if (exists) {
+      notify('Este trofeo ya está en tu Checklist');
+      return;
+    }
+
+    const guide = getTrophyGuide(k, t);
+    const sc = guide && guide.suggestedCounter && Number(guide.suggestedCounter.targetCount) > 1 ? guide.suggestedCounter : null;
+    const targetCount = Math.max(1, Math.min(2000, Math.round(Number((sc && sc.targetCount) || t.targetCount) || 1)));
+    const category = (sc && sc.category) || mapTrophyCategoryToChecklist(t.category, t.missable, t.online);
+
+    state.checklistsByGame[k].unshift({
+      id: 'chk_tr_' + Date.now(),
+      category,
+      text: t.name,
+      detail: t.quickTip || t.detail || '',
+      missable: Boolean(t.missable),
+      targetCount,
+      currentCount: 0,
+      done: false,
+      linkedTrophyId: String(t.id),
+      custom: true,
+      aiGenerated: false
+    });
+    saveState();
+    renderCurrentView();
+    notify(`Añadido al Checklist${targetCount > 1 ? ` (0 / ${targetCount})` : ''}`, 'success');
+  },
+  addCounterFromGuideToChecklist(gameId, trophyId) {
+    const k = String(gameId);
+    const tList = state.trophiesByGame[k] || [];
+    const t = tList.find((x) => String(x.id) === String(trophyId));
+    if (!t) return;
+    const guide = getTrophyGuide(k, t);
+    const sc = guide && guide.suggestedCounter;
+    if (!sc || Number(sc.targetCount) <= 1) return this.addTrophyToChecklist(gameId, trophyId);
+
+    if (!Array.isArray(state.checklistsByGame[k])) state.checklistsByGame[k] = [];
+    const labelKey = normalizeTrophyKey(sc.label);
+    const exists = state.checklistsByGame[k].some((it) =>
+      (labelKey && normalizeTrophyKey(it.text) === labelKey) ||
+      (it.linkedTrophyId && String(it.linkedTrophyId) === String(t.id))
+    );
+    if (exists) {
+      notify('Ese contador ya está en tu Checklist');
+      return;
+    }
+
+    const targetCount = Math.max(2, Math.min(2000, Math.round(Number(sc.targetCount))));
+    state.checklistsByGame[k].unshift({
+      id: 'chk_cnt_' + Date.now(),
+      category: sc.category || 'Coleccionables',
+      text: sc.label || t.name,
+      detail: `Trofeo: ${t.name}${guide.location ? ' · ' + guide.location : ''}`,
+      missable: Boolean(guide.missable || t.missable),
+      targetCount,
+      currentCount: 0,
+      done: false,
+      linkedTrophyId: String(t.id),
+      custom: true,
+      aiGenerated: false
+    });
+    saveState();
+    renderCurrentView();
+    notify(`Contador "${sc.label}" (0 / ${targetCount}) añadido al Checklist`, 'success');
+  },
   toggleTrophy(gameId, trophyId) {
     const list = state.trophiesByGame[String(gameId)] || [];
     const t = list.find((x) => String(x.id) === String(trophyId));
@@ -349,34 +493,91 @@ window.PlatDex = {
     }
   },
 
-  // Checklist & Roadmap
+  // Checklist & Roadmap (with collectible counters & AI grounding)
+  setChecklistFilter(cat) {
+    guideUIState.checklistFilter = cat || 'all';
+    renderCurrentView();
+  },
   addChecklistItem(e, gameId) {
     e.preventDefault();
     const k = String(gameId);
-    const input = document.getElementById('new-chk-text');
-    const text = input.value.trim();
+    const textInput = document.getElementById('new-chk-text');
+    const catInput = document.getElementById('new-chk-cat');
+    const targetInput = document.getElementById('new-chk-target');
+    const text = (textInput && textInput.value.trim()) || '';
     if (!text) return;
-    if (!state.checklistsByGame[k]) {
-      state.checklistsByGame[k] = DEFAULT_CHECKLIST_ITEMS.map((t, i) => ({ id: `def_${i}`, text: t, done: false }));
-    }
-    state.checklistsByGame[k].push({ id: 'chk_' + Date.now(), text, done: false });
+
+    const category = (catInput && catInput.value) || 'General';
+    const targetCount = Math.max(1, Math.min(2000, Math.round(Number(targetInput && targetInput.value) || 1)));
+
+    if (!Array.isArray(state.checklistsByGame[k])) state.checklistsByGame[k] = [];
+    state.checklistsByGame[k].push({
+      id: 'chk_' + Date.now(),
+      category,
+      text,
+      detail: '',
+      missable: category.toLowerCase().includes('perdible'),
+      targetCount,
+      currentCount: 0,
+      done: false,
+      custom: true,
+      aiGenerated: false
+    });
     saveState();
     renderCurrentView();
+    notify('Añadido al checklist', 'success');
   },
   toggleChecklistItem(gameId, itemId) {
     const k = String(gameId);
-    if (!state.checklistsByGame[k]) {
-      state.checklistsByGame[k] = DEFAULT_CHECKLIST_ITEMS.map((t, i) => ({ id: `def_${i}`, text: t, done: false }));
-    }
-    const it = state.checklistsByGame[k].find((x) => x.id === itemId);
-    if (it) it.done = !it.done;
+    const list = state.checklistsByGame[k];
+    if (!Array.isArray(list)) return;
+    const it = list.find((x) => String(x.id) === String(itemId));
+    if (!it) return;
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const nextDone = !it.done;
+    it.done = nextDone;
+    it.targetCount = target;
+    it.currentCount = nextDone ? target : 0;
+    saveState();
+    renderCurrentView();
+  },
+  stepChecklistCounter(gameId, itemId, delta) {
+    const k = String(gameId);
+    const list = state.checklistsByGame[k];
+    if (!Array.isArray(list)) return;
+    const it = list.find((x) => String(x.id) === String(itemId));
+    if (!it) return;
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const cur = it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0);
+    const next = Math.max(0, Math.min(target, cur + Number(delta || 0)));
+    it.targetCount = target;
+    it.currentCount = next;
+    it.done = next >= target;
+    saveState();
+    renderCurrentView();
+  },
+  setChecklistCounterPrompt(gameId, itemId) {
+    const k = String(gameId);
+    const list = state.checklistsByGame[k];
+    if (!Array.isArray(list)) return;
+    const it = list.find((x) => String(x.id) === String(itemId));
+    if (!it) return;
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const cur = it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0);
+    const raw = prompt(`¿Cuántos llevas de "${it.text}"? (0 a ${target})`, String(cur));
+    if (raw === null) return;
+    const parsed = Math.round(Number(raw));
+    if (isNaN(parsed)) return;
+    it.targetCount = target;
+    it.currentCount = Math.max(0, Math.min(target, parsed));
+    it.done = it.currentCount >= target;
     saveState();
     renderCurrentView();
   },
   deleteChecklistItem(gameId, itemId) {
     const k = String(gameId);
-    if (!state.checklistsByGame[k]) return;
-    state.checklistsByGame[k] = state.checklistsByGame[k].filter((x) => x.id !== itemId);
+    if (!Array.isArray(state.checklistsByGame[k])) return;
+    state.checklistsByGame[k] = state.checklistsByGame[k].filter((x) => String(x.id) !== String(itemId));
     saveState();
     renderCurrentView();
   },
@@ -386,6 +587,84 @@ window.PlatDex = {
     state.roadmapsByGame[k][stepId] = !state.roadmapsByGame[k][stepId];
     saveState();
     renderCurrentView();
+  },
+  toggleRoadmapSubtask(gameId, stepId, taskIdx) {
+    const k = String(gameId);
+    if (!state.roadmapsByGame[k]) state.roadmapsByGame[k] = {};
+    const tkKey = `${stepId}_t_${taskIdx}`;
+    state.roadmapsByGame[k][tkKey] = !state.roadmapsByGame[k][tkKey];
+    saveState();
+    renderCurrentView();
+  },
+  async generateFullGuide(gameId, force) {
+    const g = getGameById(gameId);
+    if (!g) return;
+    const k = String(g.id);
+    if (force && !confirm('¿Regenerar la guía y el checklist con IA? Se conservarán tus tareas manuales y contadores coincidentes.')) {
+      return;
+    }
+    guideUIState.loadingGuideGameId = k;
+    renderCurrentView();
+    try {
+      const res = await callApi('generarGuiaCompletaPlatinoIA', [g.id, g.title, g.platform, Boolean(force)]);
+      const guideObj = {
+        gameTitle: res.gameTitle || g.title,
+        platform: res.platform || g.platform,
+        isNintendo: Boolean(res.isNintendo),
+        overview: res.overview || {},
+        roadmap: Array.isArray(res.roadmap) ? res.roadmap : [],
+        sources: Array.isArray(res.sources) ? res.sources : [],
+        grounded: Boolean(res.grounded),
+        generatedAt: res.generatedAt || new Date().toISOString()
+      };
+      setGameGuide(k, guideObj);
+      g.briefing = guideObj.overview;
+
+      if (Array.isArray(res.checklist) && res.checklist.length) {
+        state.checklistsByGame[k] = mergeAiChecklistPreservingProgress(state.checklistsByGame[k], res.checklist);
+        setChecklistMeta(k, {
+          sources: guideObj.sources,
+          grounded: guideObj.grounded,
+          generatedAt: guideObj.generatedAt
+        });
+      }
+
+      await saveState();
+      notify('Guía real y checklist guardados en tu dispositivo', 'success');
+    } catch (err) {
+      notify(err.message || 'Error generando guía completa', 'error');
+    } finally {
+      guideUIState.loadingGuideGameId = null;
+      renderCurrentView();
+    }
+  },
+  async generateChecklistAI(gameId, force) {
+    const g = getGameById(gameId);
+    if (!g) return;
+    const k = String(g.id);
+    if (force && !confirm('¿Regenerar el checklist con IA? Se conservarán tus tareas manuales y contadores coincidentes.')) {
+      return;
+    }
+    guideUIState.loadingChecklistGameId = k;
+    renderCurrentView();
+    try {
+      const res = await callApi('generarChecklistPlatinoIA', [g.title, g.platform]);
+      const items = (res && Array.isArray(res.items)) ? res.items : [];
+      if (!items.length) throw new Error('No se obtuvieron elementos para el checklist.');
+      state.checklistsByGame[k] = mergeAiChecklistPreservingProgress(state.checklistsByGame[k], items);
+      setChecklistMeta(k, {
+        sources: res.sources || [],
+        grounded: Boolean(res.grounded),
+        generatedAt: res.generatedAt || new Date().toISOString()
+      });
+      await saveState();
+      notify(`Checklist real guardado (${items.length} objetivos)`, 'success');
+    } catch (err) {
+      notify(err.message || 'Error generando checklist', 'error');
+    } finally {
+      guideUIState.loadingChecklistGameId = null;
+      renderCurrentView();
+    }
   },
   async generateBriefing(gameId, force) {
     const g = getGameById(gameId);
