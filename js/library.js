@@ -45,11 +45,68 @@ export function getFilteredLibraryGames() {
   return list;
 }
 
+function renderLibraryResultsHtml(filtered) {
+  const f = state.libraryFilters;
+  const slice = filtered.slice(0, f.limit);
+  const rem = filtered.length - slice.length;
+
+  const content = !slice.length
+    ? `
+      <div class="pd-card p-12 text-center space-y-2">
+        <p class="text-sm font-semibold text-[#E8F1FF]">No se encontraron juegos con esos filtros</p>
+        <button type="button" onclick="PlatDex.resetLibFilters()" class="text-xs font-bold text-[#4BA8FF] hover:underline">Restablecer filtros</button>
+      </div>
+    `
+    : (f.viewMode === 'grid'
+      ? `
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
+          ${slice.map((g) => posterCard(g)).join('')}
+        </div>
+      `
+      : f.viewMode === 'list'
+      ? `
+        <div class="space-y-2.5">
+          ${slice.map((g) => renderListRow(g)).join('')}
+        </div>
+      `
+      : `
+        <div class="pd-card overflow-hidden divide-y divide-white/[0.06]">
+          ${slice.map((g) => renderCompactRow(g)).join('')}
+        </div>
+      `);
+
+  const loadMore = rem > 0
+    ? `
+      <div class="text-center pt-4">
+        <button type="button" onclick="PlatDex.loadMoreLibrary()" class="px-6 py-2.5 rounded-xl bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xs font-bold text-[#E8F1FF] transition">Cargar más (${rem} restantes)</button>
+      </div>
+    `
+    : '';
+
+  return content + loadMore;
+}
+
+export function updateLibraryResultsOnly() {
+  const root = document.getElementById('library-results-root');
+  if (!root) return false;
+  const filtered = getFilteredLibraryGames();
+  root.innerHTML = renderLibraryResultsHtml(filtered);
+
+  const countEl = document.getElementById('library-count-text');
+  if (countEl) {
+    countEl.innerText = `${filtered.length} videojuegos mostrados de ${state.games.length} registrados`;
+  }
+
+  const clearBtn = document.getElementById('library-search-clear');
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !state.libraryFilters.search);
+  }
+  return true;
+}
+
 export function renderLibrary() {
   const f = state.libraryFilters;
   const filtered = getFilteredLibraryGames();
-  const slice = filtered.slice(0, f.limit);
-  const rem = filtered.length - slice.length;
 
   const genres = Array.from(new Set(
     state.games.map((g) => getGameMeta(g.id).genre).filter(Boolean)
@@ -61,7 +118,7 @@ export function renderLibrary() {
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h1 class="text-2xl font-extrabold text-[#E8F1FF] tracking-tight">Mi biblioteca</h1>
-          <p class="text-xs text-[#8DA4C3] mt-0.5">${filtered.length} videojuegos mostrados de ${state.games.length} registrados</p>
+          <p id="library-count-text" class="text-xs text-[#8DA4C3] mt-0.5">${filtered.length} videojuegos mostrados de ${state.games.length} registrados</p>
         </div>
         <div class="flex items-center gap-2">
           <div class="flex bg-[#101A2B] p-1 rounded-xl border border-white/[0.08] text-xs">
@@ -72,10 +129,13 @@ export function renderLibrary() {
         </div>
       </div>
 
-      <!-- Filters Bar -->
+      <!-- Filters Bar (zero-flicker search on PC & iPhone) -->
       <div class="pd-card p-4 space-y-3">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-          <input type="text" value="${esc(f.search)}" oninput="PlatDex.setLibFilter('search', this.value)" placeholder="Filtrar por nombre..." class="pd-input lg:col-span-2">
+          <div class="relative lg:col-span-2">
+            <input type="text" id="library-search-input" value="${esc(f.search)}" oninput="PlatDex.setLibFilter('search', this.value)" placeholder="Filtrar por nombre..." class="pd-input w-full pr-8">
+            <button type="button" id="library-search-clear" onclick="PlatDex.clearLibrarySearch()" class="${f.search ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#8DA4C3] hover:text-white">✕</button>
+          </div>
           <select onchange="PlatDex.setLibFilter('platform', this.value)" class="pd-input">
             <option value="all" ${f.platform === 'all' ? 'selected' : ''}>Todas las plataformas</option>
             <option value="PS" ${f.platform === 'PS' ? 'selected' : ''}>Todo PlayStation</option>
@@ -126,31 +186,10 @@ export function renderLibrary() {
         </div>
       </div>
 
-      <!-- Games Output -->
-      ${!slice.length ? `
-        <div class="pd-card p-12 text-center space-y-2">
-          <p class="text-sm font-semibold text-[#E8F1FF]">No se encontraron juegos con esos filtros</p>
-          <button type="button" onclick="PlatDex.resetLibFilters()" class="text-xs font-bold text-[#4BA8FF] hover:underline">Restablecer filtros</button>
-        </div>
-      ` : (f.viewMode === 'grid' ? `
-        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
-          ${slice.map((g) => posterCard(g)).join('')}
-        </div>
-      ` : f.viewMode === 'list' ? `
-        <div class="space-y-2.5">
-          ${slice.map((g) => renderListRow(g)).join('')}
-        </div>
-      ` : `
-        <div class="pd-card overflow-hidden divide-y divide-white/[0.06]">
-          ${slice.map((g) => renderCompactRow(g)).join('')}
-        </div>
-      `)}
-
-      ${rem > 0 ? `
-        <div class="text-center pt-2">
-          <button type="button" onclick="PlatDex.loadMoreLibrary()" class="px-6 py-2.5 rounded-xl bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xs font-bold text-[#E8F1FF] transition">Cargar más (${rem} restantes)</button>
-        </div>
-      ` : ''}
+      <!-- Games Output (partial update target) -->
+      <div id="library-results-root">
+        ${renderLibraryResultsHtml(filtered)}
+      </div>
     </div>
   `;
 }

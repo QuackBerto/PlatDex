@@ -2,18 +2,20 @@ import { PLATFORMS, STATUSES } from './config.js';
 import { callApi } from './api.js';
 import {
   state, loadState, saveState, exportBackupJson, importBackupJson,
+  pushCloudStateNow, pullCloudStateIfNewer,
   getGameById, getGameMeta, setGameMeta, setGameGuide, setChecklistMeta,
-  getTrophyGuide, normalizeTrophyKey, isNintendo, logActivity
+  getTrophyGuide, normalizeTrophyKey, isNintendo, logActivity,
+  getSessionElapsedMs, formatDurationClock
 } from './store.js';
 import {
   esc, renderSidebar, notify, openModal, closeModal, celebrate, cleanCoverUrl, renderCover
 } from './ui.js';
 import { renderDashboard } from './dashboard.js';
-import { renderLibrary } from './library.js';
+import { renderLibrary, updateLibraryResultsOnly } from './library.js';
 import { renderGameDetail, guideUIState } from './gameDetail.js';
 import {
   trophyUIState, syncGameTrophiesFromPsn, enrichGameTrophiesWithAI, generateTrophyListWithAI,
-  fetchTrophyGuideWithAI, toggleTrophyGuidePanel,
+  fetchTrophyGuideWithAI, toggleTrophyGuidePanel, updateTrophyListOnly, updateTrophyRoomListOnly,
   recalculateGameProgressFromTrophies, renderTrophyRoom, onHallScroll, focusHallCard, stepHall
 } from './trophies.js';
 import { backlogUI, renderBacklog, renderGoals } from './backlog.js';
@@ -22,6 +24,28 @@ import { renderStats, mountStatsCharts, destroyCharts, rankingsUI, renderRanking
 import { toolsUI, renderAiCopilot, renderPlanner, renderSettings } from './tools.js';
 
 let coversRunning = false;
+let sessionTickerId = null;
+
+function ensureSessionTicker() {
+  if (state.activeSession && state.activeSession.running) {
+    if (!sessionTickerId) {
+      sessionTickerId = setInterval(() => {
+        if (!state.activeSession || !state.activeSession.running) {
+          clearInterval(sessionTickerId);
+          sessionTickerId = null;
+          return;
+        }
+        const formatted = formatDurationClock(getSessionElapsedMs(state.activeSession));
+        document.querySelectorAll('[data-session-clock]').forEach((el) => {
+          el.textContent = formatted;
+        });
+      }, 1000);
+    }
+  } else if (sessionTickerId) {
+    clearInterval(sessionTickerId);
+    sessionTickerId = null;
+  }
+}
 
 function renderCurrentView() {
   destroyCharts();
@@ -53,6 +77,7 @@ function renderCurrentView() {
   }
 
   root.innerHTML = html;
+  ensureSessionTicker();
   if (state.currentView === 'stats') {
     requestAnimationFrame(() => mountStatsCharts());
   }
@@ -116,6 +141,51 @@ function mapTrophyCategoryToChecklist(cat, missable, online) {
   return 'General';
 }
 
+// Sincronización bidireccional Trofeo <-> Checklist
+function syncLinkedChecklistFromTrophy(gameId, trophy) {
+  const k = String(gameId);
+  const chkList = state.checklistsByGame[k];
+  if (!Array.isArray(chkList) || !trophy) return false;
+  const tId = String(trophy.id);
+  const tKey = normalizeTrophyKey(trophy.name);
+  let changed = false;
+  chkList.forEach((it) => {
+    const matchById = it.linkedTrophyId && String(it.linkedTrophyId) === tId;
+    const matchByName = tKey && normalizeTrophyKey(it.text) === tKey;
+    if (matchById || matchByName) {
+      const target = Math.max(1, Number(it.targetCount) || 1);
+      it.done = Boolean(trophy.earned);
+      it.targetCount = target;
+      it.currentCount = trophy.earned ? target : 0;
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+function syncLinkedTrophyFromChecklist(gameId, item) {
+  const k = String(gameId);
+  const tList = state.trophiesByGame[k];
+  if (!Array.isArray(tList) || !item) return false;
+  let targetTrophy = null;
+  if (item.linkedTrophyId) {
+    targetTrophy = tList.find((t) => String(t.id) === String(item.linkedTrophyId)) || null;
+  }
+  if (!targetTrophy) {
+    const iKey = normalizeTrophyKey(item.text);
+    if (iKey) targetTrophy = tList.find((t) => normalizeTrophyKey(t.name) === iKey) || null;
+  }
+  if (!targetTrophy) return false;
+  const nextEarned = Boolean(item.done);
+  if (Boolean(targetTrophy.earned) !== nextEarned) {
+    targetTrophy.earned = nextEarned;
+    targetTrophy.earnedDate = nextEarned ? new Date().toISOString() : '';
+    recalculateGameProgressFromTrophies(gameId, true);
+    return true;
+  }
+  return false;
+}
+
 // Public Controller attached to window.PlatDex
 window.PlatDex = {
   navigate(view) {
@@ -123,6 +193,28 @@ window.PlatDex = {
     this.toggleMobileSidebar(false);
     renderCurrentView();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
+
+  openActivePlayingGame() {
+    if (state.activeSession && state.activeSession.gameId && getGameById(state.activeSession.gameId)) {
+      this.openGame(state.activeSession.gameId, 'trophies');
+      return;
+    }
+    const playing = state.games.find((g) => g.status === 'Jugando');
+    if (playing) {
+      this.openGame(playing.id, 'trophies');
+      return;
+    }
+    if (state.activeGameId && getGameById(state.activeGameId)) {
+      this.openGame(state.activeGameId, state.activeGameTab || 'trophies');
+      return;
+    }
+    const started = state.games.find((g) => Number(g.progress) > 0 && Number(g.progress) < 100);
+    if (started) {
+      this.openGame(started.id, 'trophies');
+      return;
+    }
+    this.navigate('library');
   },
 
   toggleSidebarCollapse() {
@@ -166,7 +258,7 @@ window.PlatDex = {
     box.classList.remove('hidden');
   },
 
-  // Library actions
+  // Library actions (zero-flicker search)
   openLibraryWithStatus(st) {
     state.libraryFilters.status = st;
     state.libraryFilters.limit = 40;
@@ -175,7 +267,18 @@ window.PlatDex = {
   setLibFilter(key, val) {
     state.libraryFilters[key] = val;
     if (key !== 'limit' && key !== 'viewMode') state.libraryFilters.limit = 40;
+    if (key === 'search') {
+      if (!updateLibraryResultsOnly()) renderCurrentView();
+      return;
+    }
     renderCurrentView();
+  },
+  clearLibrarySearch() {
+    state.libraryFilters.search = '';
+    state.libraryFilters.limit = 40;
+    const inp = document.getElementById('library-search-input');
+    if (inp) { inp.value = ''; inp.focus(); }
+    if (!updateLibraryResultsOnly()) renderCurrentView();
   },
   resetLibFilters() {
     state.libraryFilters = { search: '', platform: 'all', status: 'all', genre: 'all', difficulty: 'all', duration: 'all', progress: 'all', sort: 'default', viewMode: state.libraryFilters.viewMode, limit: 40 };
@@ -183,7 +286,7 @@ window.PlatDex = {
   },
   loadMoreLibrary() {
     state.libraryFilters.limit += 40;
-    renderCurrentView();
+    if (!updateLibraryResultsOnly()) renderCurrentView();
   },
 
   // Game Detail actions
@@ -285,7 +388,7 @@ window.PlatDex = {
       g.worthIt = ai.worthIt;
       g.alerts = ai.alerts;
       if (ai.cover) g.cover = ai.cover;
-      saveState();
+      saveState({ skipCloud: true });
       renderCurrentView();
       notify('Datos y portada actualizados', 'success');
     } catch (err) {
@@ -295,16 +398,145 @@ window.PlatDex = {
   deleteGame(id) {
     if (!confirm('¿Eliminar este juego de tu biblioteca?')) return;
     state.games = state.games.filter((x) => String(x.id) !== String(id));
-    saveState();
+    saveState({ skipCloud: true });
     this.navigate('library');
     notify('Juego eliminado');
     callApi('deleteGame', [id]).catch((err) => notify(err.message, 'error'));
   },
 
-  // Trophies actions
+  // Live Session Timer actions
+  startSessionTimer(gameId) {
+    const g = getGameById(gameId);
+    if (!g) return;
+    if (state.activeSession && String(state.activeSession.gameId) !== String(g.id)) {
+      if (!confirm(`Tienes una sesión abierta en "${state.activeSession.gameTitle}". ¿Descartarla e iniciar una nueva en "${g.title}"?`)) {
+        return;
+      }
+    }
+    state.activeSession = {
+      gameId: String(g.id),
+      gameTitle: g.title,
+      startedAt: Date.now(),
+      accumulatedMs: 0,
+      running: true
+    };
+    saveState({ skipCloud: true });
+    renderCurrentView();
+    notify(`Cronómetro iniciado en ${g.title}`, 'success');
+  },
+  toggleSessionTimer() {
+    const s = state.activeSession;
+    if (!s) return;
+    if (s.running) {
+      s.accumulatedMs = getSessionElapsedMs(s);
+      s.startedAt = 0;
+      s.running = false;
+    } else {
+      s.startedAt = Date.now();
+      s.running = true;
+    }
+    saveState({ skipCloud: true });
+    renderCurrentView();
+  },
+  discardSessionTimer() {
+    if (!state.activeSession) return;
+    if (!confirm('¿Descartar el tiempo de esta sesión sin guardarla en el Diario?')) return;
+    state.activeSession = null;
+    saveState({ skipCloud: true });
+    renderCurrentView();
+    notify('Sesión descartada');
+  },
+  openFinishSessionModal() {
+    const s = state.activeSession;
+    if (!s) return;
+    if (s.running) {
+      s.accumulatedMs = getSessionElapsedMs(s);
+      s.startedAt = 0;
+      s.running = false;
+      saveState({ skipCloud: true });
+      ensureSessionTicker();
+    }
+    const elapsedMs = getSessionElapsedMs(s);
+    const hrs = Math.max(0.1, Math.round((elapsedMs / 3600000) * 10) / 10);
+    const clockText = formatDurationClock(elapsedMs);
+    openModal(`
+      <div class="space-y-4">
+        <div class="flex justify-between items-center">
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#39C98A]">Finalizar sesión</p>
+            <h3 class="text-base font-bold text-[#E8F1FF]">${esc(s.gameTitle)}</h3>
+          </div>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3] hover:text-white">✕</button>
+        </div>
+        <div class="rounded-xl bg-[#0B1220] border border-white/[0.08] px-4 py-3 flex items-center justify-between">
+          <span class="text-xs text-[#8DA4C3]">Tiempo cronometrado</span>
+          <span class="font-mono text-lg font-extrabold text-[#4BA8FF]">${clockText}</span>
+        </div>
+        <form onsubmit="PlatDex.submitFinishedSession(event)" class="space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] text-[#8DA4C3] block mb-1">Horas a registrar</label>
+              <input type="number" step="0.1" min="0.1" id="fs-hours" value="${hrs}" required class="pd-input w-full font-mono">
+            </div>
+            <div>
+              <label class="text-[11px] text-[#8DA4C3] block mb-1">Trofeos / hitos ganados</label>
+              <input type="number" min="0" id="fs-trophies" value="0" class="pd-input w-full font-mono">
+            </div>
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Resumen de tu avance</label>
+            <textarea id="fs-summary" rows="3" required placeholder="Ej. Vencí al jefe de zona, junté 6 coleccionables y dejé guardado antes del punto de no retorno..." class="pd-input w-full"></textarea>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#39C98A] hover:bg-[#39C98A]/90 text-[#080D18] text-xs font-extrabold transition">Guardar en Gaming Journal</button>
+        </form>
+      </div>
+    `);
+  },
+  submitFinishedSession(e) {
+    e.preventDefault();
+    const s = state.activeSession;
+    if (!s) { closeModal(); return; }
+    const g = getGameById(s.gameId);
+    const hrs = Math.max(0.1, Number(document.getElementById('fs-hours').value) || 0.1);
+    const tEarned = Math.max(0, Number(document.getElementById('fs-trophies').value) || 0);
+    const summary = document.getElementById('fs-summary').value.trim();
+
+    state.journal.unshift({
+      id: 'j_' + Date.now(),
+      gameId: s.gameId,
+      gameTitle: g ? g.title : s.gameTitle,
+      date: new Date().toISOString().slice(0, 10),
+      hours: hrs,
+      trophiesEarned: tEarned,
+      summary
+    });
+    if (g) {
+      const m = getGameMeta(g.id);
+      const nextHrs = Math.round(((Number(m.hoursPlayed) || 0) + hrs) * 10) / 10;
+      setGameMeta(g.id, { hoursPlayed: nextHrs });
+    }
+    state.activeSession = null;
+    logActivity('journal', `Sesión de ${hrs}h en ${g ? g.title : s.gameTitle}`, s.gameId);
+    saveState();
+    closeModal();
+    renderCurrentView();
+    notify(`Sesión de ${hrs}h guardada en tu Diario`, 'success');
+  },
+
+  // Trophies actions (zero-flicker search + bidirectional checklist sync)
   setTrophyFilter(key, val) {
     trophyUIState[key] = val;
+    if (key === 'search') {
+      if (!updateTrophyListOnly()) renderCurrentView();
+      return;
+    }
     renderCurrentView();
+  },
+  clearTrophySearch() {
+    trophyUIState.search = '';
+    const inp = document.getElementById('trophy-search-input');
+    if (inp) { inp.value = ''; inp.focus(); }
+    if (!updateTrophyListOnly()) renderCurrentView();
   },
   clearTrophyAiBox() {
     trophyUIState.aiStrategyHtml = '';
@@ -355,8 +587,8 @@ window.PlatDex = {
       detail: t.quickTip || t.detail || '',
       missable: Boolean(t.missable),
       targetCount,
-      currentCount: 0,
-      done: false,
+      currentCount: t.earned ? targetCount : 0,
+      done: Boolean(t.earned),
       linkedTrophyId: String(t.id),
       custom: true,
       aiGenerated: false
@@ -393,8 +625,8 @@ window.PlatDex = {
       detail: `Trofeo: ${t.name}${guide.location ? ' · ' + guide.location : ''}`,
       missable: Boolean(guide.missable || t.missable),
       targetCount,
-      currentCount: 0,
-      done: false,
+      currentCount: t.earned ? targetCount : 0,
+      done: Boolean(t.earned),
       linkedTrophyId: String(t.id),
       custom: true,
       aiGenerated: false
@@ -409,6 +641,7 @@ window.PlatDex = {
     if (!t) return;
     t.earned = !t.earned;
     t.earnedDate = t.earned ? new Date().toISOString() : '';
+    syncLinkedChecklistFromTrophy(gameId, t);
     recalculateGameProgressFromTrophies(gameId, true);
     renderCurrentView();
   },
@@ -493,7 +726,7 @@ window.PlatDex = {
     }
   },
 
-  // Checklist & Roadmap (with collectible counters & AI grounding)
+  // Checklist & Roadmap (with collectible counters & bidirectional trophy sync)
   setChecklistFilter(cat) {
     guideUIState.checklistFilter = cat || 'all';
     renderCurrentView();
@@ -538,8 +771,10 @@ window.PlatDex = {
     it.done = nextDone;
     it.targetCount = target;
     it.currentCount = nextDone ? target : 0;
+    const synced = syncLinkedTrophyFromChecklist(gameId, it);
     saveState();
     renderCurrentView();
+    if (synced && nextDone) notify('Trofeo vinculado marcado como conseguido', 'success');
   },
   stepChecklistCounter(gameId, itemId, delta) {
     const k = String(gameId);
@@ -553,8 +788,10 @@ window.PlatDex = {
     it.targetCount = target;
     it.currentCount = next;
     it.done = next >= target;
+    const synced = syncLinkedTrophyFromChecklist(gameId, it);
     saveState();
     renderCurrentView();
+    if (synced && it.done) notify('Meta alcanzada: trofeo vinculado completado', 'success');
   },
   setChecklistCounterPrompt(gameId, itemId) {
     const k = String(gameId);
@@ -571,8 +808,10 @@ window.PlatDex = {
     it.targetCount = target;
     it.currentCount = Math.max(0, Math.min(target, parsed));
     it.done = it.currentCount >= target;
+    const synced = syncLinkedTrophyFromChecklist(gameId, it);
     saveState();
     renderCurrentView();
+    if (synced && it.done) notify('Meta alcanzada: trofeo vinculado completado', 'success');
   },
   deleteChecklistItem(gameId, itemId) {
     const k = String(gameId);
@@ -630,7 +869,7 @@ window.PlatDex = {
       }
 
       await saveState();
-      notify('Guía real y checklist guardados en tu dispositivo', 'success');
+      notify('Guía real y checklist guardados (local + Drive)', 'success');
     } catch (err) {
       notify(err.message || 'Error generando guía completa', 'error');
     } finally {
@@ -674,7 +913,7 @@ window.PlatDex = {
     try {
       const b = await callApi('generarBriefingPlatinoIA', [g.id, g.title, g.platform, Boolean(force)]);
       g.briefing = b;
-      saveState();
+      saveState({ skipCloud: true });
       renderCurrentView();
       notify('Guía de platino guardada', 'success');
     } catch (err) {
@@ -683,9 +922,16 @@ window.PlatDex = {
     }
   },
 
-  // Trophy Room
+  // Trophy Room (zero-flicker search)
   setTrophyRoomMode(mode) { state.trophyRoomMode = mode; renderCurrentView(); },
-  setTrophyRoomFilter(k, v) { state.trophyRoomFilter[k] = v; renderCurrentView(); },
+  setTrophyRoomFilter(k, v) {
+    state.trophyRoomFilter[k] = v;
+    if (k === 'search') {
+      if (!updateTrophyRoomListOnly()) renderCurrentView();
+      return;
+    }
+    renderCurrentView();
+  },
   onHallScroll,
   focusHallCard,
   stepHall,
@@ -694,7 +940,7 @@ window.PlatDex = {
     try {
       const res = await callApi('generarPlacaCuradorIA', ['PS']);
       state.curatorPS = res;
-      saveState();
+      saveState({ skipCloud: true });
       renderCurrentView();
       notify('Placa actualizada', 'success');
     } catch (err) { notify(err.message, 'error'); }
@@ -1034,13 +1280,39 @@ window.PlatDex = {
   setEvalGame(id) { toolsUI.evalGameId = id; renderCurrentView(); },
   setCompareGame(slot, id) { toolsUI['compare' + slot] = id; renderCurrentView(); },
 
-  // Settings & Backups
+  // Settings, Cloud Sync (Google Drive) & Backups
   saveProfileSettings(e) {
     e.preventDefault();
     state.profile.name = document.getElementById('set-name').value.trim() || 'lQuackBertol';
     state.profile.weeklyHours = Math.max(1, Number(document.getElementById('set-hours').value) || 10);
     state.profile.avatar = document.getElementById('set-avatar').value.trim();
     saveState(); renderCurrentView(); notify('Perfil actualizado', 'success');
+  },
+  async syncCloudNow() {
+    notify('Subiendo datos a Google Drive...');
+    try {
+      state.cloudMeta.updatedAt = Date.now();
+      await pushCloudStateNow({ silent: false });
+      if (state.currentView === 'settings') renderCurrentView();
+      notify('Datos sincronizados con Google Drive', 'success');
+    } catch (err) {
+      notify(err.message || 'No se pudo subir a Google Drive', 'error');
+    }
+  },
+  async pullCloudNow() {
+    if (!confirm('¿Descargar el estado guardado en Google Drive y reemplazar los datos locales de este dispositivo?')) return;
+    notify('Descargando datos desde Google Drive...');
+    try {
+      const res = await pullCloudStateIfNewer(0, true);
+      renderCurrentView();
+      if (res.action === 'pulled') {
+        notify('Datos restaurados desde Google Drive', 'success');
+      } else {
+        notify('Aún no había archivo de nube en Google Drive');
+      }
+    } catch (err) {
+      notify(err.message || 'Error descargando de Google Drive', 'error');
+    }
   },
   exportBackup() {
     const blob = new Blob([exportBackupJson()], { type: 'application/json' });
@@ -1059,7 +1331,7 @@ window.PlatDex = {
       const text = await file.text();
       await importBackupJson(text);
       renderCurrentView();
-      notify('Respaldo restaurado correctamente', 'success');
+      notify('Respaldo restaurado y enviado a la nube', 'success');
     } catch (err) {
       notify(err.message || 'Error importando archivo', 'error');
     }
@@ -1074,7 +1346,7 @@ window.PlatDex = {
       const res = await callApi('sincronizarPSN', []);
       if (res && Array.isArray(res.games)) state.games = res.games;
       if (res && res.psnProfile) state.psnProfile = res.psnProfile;
-      await saveState();
+      await saveState({ skipCloud: true });
       renderCurrentView();
       notify(res.message || 'PSN sincronizado', 'success');
     } catch (err) {
@@ -1089,15 +1361,15 @@ window.PlatDex = {
     coversRunning = true;
     const sp = document.getElementById('cover-spinner');
     if (sp) sp.classList.add('animate-spin');
-    notify('Buscando carátulas faltantes...');
+    notify('Buscando carátulas faltantes (PS + Nintendo)...');
     try {
-      const res = await callApi('completarCaratulasLote', ['PS', 25]);
+      const res = await callApi('completarCaratulasLote', ['ALL', 25]);
       const map = (res && res.updatedMap) || {};
       Object.keys(map).forEach((id) => {
         const g = getGameById(id);
         if (g) g.cover = map[id];
       });
-      await saveState();
+      await saveState({ skipCloud: true });
       renderCurrentView();
       notify(`Listo: ${res.found || 0} carátulas cargadas`, 'success');
     } catch (err) {
@@ -1148,7 +1420,7 @@ window.PlatDex = {
       const saved = await callApi('addGame', [payload]);
       state.games.unshift(saved);
       logActivity('add', `Añadido ${saved.title} (${saved.platform})`, saved.id);
-      await saveState();
+      await saveState({ skipCloud: true });
       closeModal();
       renderCurrentView();
       notify(`${saved.title} agregado`, 'success');
@@ -1191,11 +1463,18 @@ async function init() {
     if (data && data.psnProfile) state.psnProfile = data.psnProfile;
     if (data && data.curatorPS) state.curatorPS = data.curatorPS;
     if (data && data.curatorSW) state.curatorSW = data.curatorSW;
-    await saveState();
+    await saveState({ skipCloud: true });
+
     loader.classList.add('hidden');
     root.classList.remove('hidden');
-    if (syncDot) syncDot.classList.add('hidden');
     renderCurrentView();
+
+    const cloudRes = await pullCloudStateIfNewer(data && data.cloudUpdatedAt ? data.cloudUpdatedAt : 0, false);
+    if (syncDot) syncDot.classList.add('hidden');
+    if (cloudRes && cloudRes.action === 'pulled') {
+      renderCurrentView();
+      notify('Avance sincronizado desde Google Drive', 'success');
+    }
   } catch (err) {
     if (syncDot) syncDot.classList.add('hidden');
     if (hasLocal) {

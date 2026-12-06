@@ -1,5 +1,5 @@
 import { NAV_GROUPS, STATUS_META } from './config.js';
-import { state, isNintendo, getGameMeta, getPlayerStats } from './store.js';
+import { state, isNintendo, getGameMeta, getPlayerStats, onCloudStatusChange } from './store.js';
 
 export function esc(s) {
   return String(s == null ? '' : s)
@@ -66,6 +66,8 @@ export function navIcon(name) {
     sparkles: 'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z',
     cpu: 'M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z',
     compass: 'M12 22a10 10 0 100-20 10 10 0 000 20zm3.5-13.5l-2 5.5-5.5 2 2-5.5 5.5-2z',
+    play: 'M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+    menu: 'M4 6h16M4 12h16M4 18h16',
     settings: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z'
   };
   return `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${paths[name] || paths.home}"/></svg>`;
@@ -110,20 +112,71 @@ export function posterCard(g, extraClass = '') {
   </div>`;
 }
 
+export function updateCloudStatusBadge() {
+  const el = document.getElementById('sidebar-cloud-status');
+  if (!el) return;
+  const cm = state.cloudMeta || {};
+  const map = {
+    synced: { dot: 'bg-[#39C98A]', text: 'Drive al día' },
+    saving: { dot: 'bg-[#4BA8FF] animate-pulse', text: 'Guardando...' },
+    syncing: { dot: 'bg-[#4BA8FF] animate-pulse', text: 'Sincronizando...' },
+    offline: { dot: 'bg-[#E7B957]', text: 'Sin conexión' },
+    error: { dot: 'bg-[#E45C67]', text: 'Error nube' },
+    idle: { dot: 'bg-[#8DA4C3]', text: 'Nube lista' }
+  };
+  const info = map[cm.status] || map.idle;
+  el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${info.dot}"></span><span class="truncate">${info.text}</span>`;
+  el.title = cm.error || (cm.lastSyncedAt ? `Última sync: ${new Date(cm.lastSyncedAt).toLocaleTimeString('es-MX')}` : 'Sincronización con Google Drive');
+}
+
+onCloudStatusChange(() => updateCloudStatusBadge());
+
+export function renderBottomNav() {
+  const bar = document.getElementById('mobile-bottom-nav');
+  if (!bar) return;
+  const v = state.currentView;
+  const hasTimer = Boolean(state.activeSession && state.activeSession.running);
+
+  bar.innerHTML = `
+    <button type="button" onclick="PlatDex.navigate('dashboard')" class="bottom-nav-item ${v === 'dashboard' ? 'is-active' : ''}">
+      ${navIcon('home')}
+      <span>Inicio</span>
+    </button>
+    <button type="button" onclick="PlatDex.navigate('library')" class="bottom-nav-item ${v === 'library' ? 'is-active' : ''}">
+      ${navIcon('grid')}
+      <span>Biblioteca</span>
+    </button>
+    <button type="button" onclick="PlatDex.openActivePlayingGame()" class="bottom-nav-item ${v === 'game-detail' ? 'is-active' : ''}">
+      ${navIcon('play')}
+      <span>Jugando</span>
+      ${hasTimer ? '<span class="absolute top-1 right-4 w-2 h-2 rounded-full bg-[#39C98A] animate-pulse"></span>' : ''}
+    </button>
+    <button type="button" onclick="PlatDex.navigate('trophy-room')" class="bottom-nav-item ${v === 'trophy-room' ? 'is-active' : ''}">
+      ${navIcon('trophy')}
+      <span>Trofeos</span>
+    </button>
+    <button type="button" onclick="PlatDex.toggleMobileSidebar(true)" class="bottom-nav-item">
+      ${navIcon('menu')}
+      <span>Más</span>
+    </button>
+  `;
+}
+
 export function renderSidebar() {
   const nav = document.getElementById('sidebar-nav');
-  if (!nav) return;
-  nav.innerHTML = NAV_GROUPS.map((grp) => `
-    <div class="space-y-1">
-      <p class="sidebar-group-title px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8DA4C3]/70 mb-1.5">${grp.title}</p>
-      ${grp.items.map((item) => `
-        <button type="button" onclick="PlatDex.navigate('${item.id}')" class="nav-item ${state.currentView === item.id ? 'is-active' : ''}" title="${item.label}">
-          ${navIcon(item.icon)}
-          <span class="sidebar-label truncate">${item.label}</span>
-        </button>
-      `).join('')}
-    </div>
-  `).join('');
+  if (nav) {
+    nav.innerHTML = NAV_GROUPS.map((grp) => `
+      <div class="space-y-1">
+        <p class="sidebar-group-title px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8DA4C3]/70 mb-1.5">${grp.title}</p>
+        ${grp.items.map((item) => `
+          <button type="button" onclick="PlatDex.navigate('${item.id}')" class="nav-item ${state.currentView === item.id ? 'is-active' : ''}" title="${item.label}">
+            ${navIcon(item.icon)}
+            <span class="sidebar-label truncate">${item.label}</span>
+          </button>
+        `).join('')}
+      </div>
+    `).join('');
+  }
 
   // Update sidebar player widget
   const stats = getPlayerStats();
@@ -138,6 +191,9 @@ export function renderSidebar() {
       ? `<img src="${esc(avatarUrl)}" referrerpolicy="no-referrer" class="w-full h-full object-cover">`
       : (state.profile.name || 'QB').slice(0, 2).toUpperCase();
   }
+
+  updateCloudStatusBadge();
+  renderBottomNav();
 }
 
 let toastTimer = null;
@@ -149,7 +205,7 @@ export function notify(msg, tone = 'info') {
     success: 'bg-[#102A24] border-[#39C98A]/50 text-[#39C98A]',
     error: 'bg-[#2C1319] border-[#E45C67]/50 text-[#E45C67]'
   };
-  el.className = `fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl text-xs font-semibold shadow-2xl border ${tones[tone] || tones.info}`;
+  el.className = `fixed bottom-24 lg:bottom-6 right-4 lg:right-6 z-50 px-4 py-3 rounded-xl text-xs font-semibold shadow-2xl border ${tones[tone] || tones.info}`;
   el.innerText = msg;
   el.classList.remove('hidden');
   clearTimeout(toastTimer);

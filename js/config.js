@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.2';
+export const APP_VERSION = '2.3';
 
 export const API_URL = 'https://script.google.com/macros/s/AKfycbzBXQnyg0p0FShNtsG9YUWHNWI8SfVuLbypxJO_yxUcZw6ELPL-cD0R2brV5zGUYFqw0Q/exec';
 
@@ -74,6 +74,5 @@ export const NAV_GROUPS = [
   }
 ];
 
-// Mantener vacíos por compatibilidad: las guías y checklists ahora son 100% específicos por juego
 export const DEFAULT_ROADMAP_STEPS = [];
 export const DEFAULT_CHECKLIST_ITEMS = [];

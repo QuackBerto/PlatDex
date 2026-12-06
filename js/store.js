@@ -1,3 +1,5 @@
+import { callApi } from './api.js';
+
 const DB_NAME = 'PlatDexDB_v1';
 const STORE_NAME = 'app_state';
 const LS_FALLBACK_KEY = 'platdex_state_v3';
@@ -20,46 +22,37 @@ export const state = {
   curatorPS: null,
   curatorSW: null,
 
-  // Local rich modules (persisted in IndexedDB + Backup JSON)
+  // Local + Google Drive Cloud synced modules (IndexedDB + PlatDex_CloudState.json)
   profile: {
     name: 'lQuackBertol',
     avatar: '',
     weeklyHours: 10
   },
-  // Extended per-game metadata: { [gameId]: { genre, releaseDate, developer, hoursPlayed, rating, favorite, format, saga, personalNotes } }
   gameMeta: {},
-  // Per-game trophy lists (synced from PSN, generated with AI, or manually managed):
-  // { [gameId]: [ { id, name, detail, type, category, quickTip, targetCount, rarity, earned, earnedDate, icon, dlc, missable, online, hidden, custom, aiGenerated } ] }
   trophiesByGame: {},
-  // Per-game trophy list metadata (AI note, grounded sources, enrichment status):
-  // { [gameId]: { note, sources, grounded, generatedAt, sourceType, enrichedAt } }
   trophyMetaByGame: {},
-  // Per-game platinum checklist with collectible counters:
-  // { [gameId]: [ { id, category, text, detail, missable, targetCount, currentCount, done, linkedTrophyId, aiGenerated, custom } ] }
   checklistsByGame: {},
-  // Per-game checklist metadata (grounded sources, timestamp):
-  // { [gameId]: { sources, grounded, generatedAt } }
   checklistMetaByGame: {},
-  // Per-game roadmap completion state (steps & subtasks): { [gameId]: { step_1: true, step_1_t_0: true, ... } }
   roadmapsByGame: {},
-  // Per-game AI full platinum/100% guides (grounded with Google Search):
-  // { [gameId]: { gameTitle, platform, isNintendo, overview, roadmap, sources, grounded, generatedAt } }
   guidesByGame: {},
-  // Per-game individual trophy/milestone AI mini-guides:
-  // { [gameId]: { [trophyKey]: { trophyName, missable, missableNote, difficulty, location, steps, proTip, suggestedCounter, sources, grounded, generatedAt } } }
   trophyGuidesByGame: {},
-  // Goals: [ { id, title, target, current, unit, category, createdAt } ]
   goals: [],
-  // Gaming Journal: [ { id, gameId, gameTitle, date, hours, summary, trophiesEarned, notes } ]
   journal: [],
-  // Physical Collection: [ { id, title, platform, edition, condition, hasBox, hasManual, price, buyDate, store, estValue } ]
   physical: [],
-  // Wishlist: [ { id, title, platform, currentPrice, targetPrice, priority, releaseDate, purchased, boughtPrice, boughtDate } ]
   wishlist: [],
-  // Custom Collections & Sagas: [ { id, name, type, gameIds: [] } ]
   collections: [],
-  // Activity timeline: [ { id, type, text, date, gameId } ]
   activity: [],
+
+  // Live session timer persisted across reloads: { gameId, gameTitle, startedAt, accumulatedMs, running }
+  activeSession: null,
+
+  // Cloud sync metadata (Google Drive)
+  cloudMeta: {
+    updatedAt: 0,
+    lastSyncedAt: 0,
+    status: 'idle', // idle | syncing | saving | synced | offline | error
+    error: ''
+  },
 
   // UI transient state
   currentView: 'dashboard',
@@ -81,6 +74,28 @@ export const state = {
   trophyRoomMode: 'grid',
   trophyRoomFilter: { eco: 'all', year: 'all', diff: 'all', search: '', sort: 'recent' }
 };
+
+let cloudSaveTimer = null;
+let cloudPushInFlight = false;
+let cloudPushQueued = false;
+const cloudListeners = new Set();
+
+export function onCloudStatusChange(fn) {
+  if (typeof fn === 'function') cloudListeners.add(fn);
+  return () => cloudListeners.delete(fn);
+}
+
+function emitCloudStatus() {
+  cloudListeners.forEach((fn) => {
+    try { fn(state.cloudMeta); } catch (e) {}
+  });
+}
+
+function setCloudStatus(status, error = '') {
+  state.cloudMeta.status = status;
+  state.cloudMeta.error = error;
+  emitCloudStatus();
+}
 
 function isLegacyGenericItem(it) {
   if (!it || it.aiGenerated || it.custom) return false;
@@ -118,14 +133,10 @@ function openDB() {
   });
 }
 
-function getPersistablePayload() {
+export function getCloudSyncPayload() {
   return {
-    version: 5,
-    savedAt: Date.now(),
-    games: state.games,
-    psnProfile: state.psnProfile,
-    curatorPS: state.curatorPS,
-    curatorSW: state.curatorSW,
+    version: 6,
+    cloudUpdatedAt: state.cloudMeta.updatedAt || Date.now(),
     profile: state.profile,
     gameMeta: state.gameMeta,
     trophiesByGame: state.trophiesByGame,
@@ -144,14 +155,85 @@ function getPersistablePayload() {
   };
 }
 
-export async function saveState() {
+function hasRichLocalData() {
+  return Boolean(
+    Object.keys(state.gameMeta).length ||
+    Object.keys(state.trophiesByGame).length ||
+    Object.keys(state.checklistsByGame).length ||
+    Object.keys(state.guidesByGame).length ||
+    Object.keys(state.trophyGuidesByGame).length ||
+    Object.keys(state.roadmapsByGame).length ||
+    state.goals.length ||
+    state.journal.length ||
+    state.physical.length ||
+    state.wishlist.length ||
+    state.collections.length
+  );
+}
+
+function applyCloudPayload(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (data.profile) state.profile = { ...state.profile, ...data.profile };
+  if (data.gameMeta) state.gameMeta = data.gameMeta;
+  if (data.trophiesByGame) state.trophiesByGame = data.trophiesByGame;
+  if (data.trophyMetaByGame) state.trophyMetaByGame = data.trophyMetaByGame;
+  if (data.checklistsByGame) state.checklistsByGame = cleanLegacyChecklistsMap(data.checklistsByGame).map;
+  if (data.checklistMetaByGame) state.checklistMetaByGame = data.checklistMetaByGame;
+  if (data.roadmapsByGame) state.roadmapsByGame = data.roadmapsByGame;
+  if (data.guidesByGame) state.guidesByGame = data.guidesByGame;
+  if (data.trophyGuidesByGame) state.trophyGuidesByGame = data.trophyGuidesByGame;
+  if (Array.isArray(data.goals)) state.goals = data.goals;
+  if (Array.isArray(data.journal)) state.journal = data.journal;
+  if (Array.isArray(data.physical)) state.physical = data.physical;
+  if (Array.isArray(data.wishlist)) state.wishlist = data.wishlist;
+  if (Array.isArray(data.collections)) state.collections = data.collections;
+  if (Array.isArray(data.activity)) state.activity = data.activity;
+
+  const ts = Number(data.cloudUpdatedAt || data.savedAt) || Date.now();
+  state.cloudMeta.updatedAt = ts;
+  state.cloudMeta.lastSyncedAt = ts;
+  return true;
+}
+
+function getPersistablePayload() {
+  return {
+    version: 6,
+    savedAt: Date.now(),
+    cloudUpdatedAt: state.cloudMeta.updatedAt || 0,
+    lastCloudSync: state.cloudMeta.lastSyncedAt || 0,
+    games: state.games,
+    psnProfile: state.psnProfile,
+    curatorPS: state.curatorPS,
+    curatorSW: state.curatorSW,
+    profile: state.profile,
+    gameMeta: state.gameMeta,
+    trophiesByGame: state.trophiesByGame,
+    trophyMetaByGame: state.trophyMetaByGame,
+    checklistsByGame: state.checklistsByGame,
+    checklistMetaByGame: state.checklistMetaByGame,
+    roadmapsByGame: state.roadmapsByGame,
+    guidesByGame: state.guidesByGame,
+    trophyGuidesByGame: state.trophyGuidesByGame,
+    goals: state.goals,
+    journal: state.journal,
+    physical: state.physical,
+    wishlist: state.wishlist,
+    collections: state.collections,
+    activity: state.activity.slice(0, 120),
+    activeSession: state.activeSession
+  };
+}
+
+async function writeLocalOnly() {
   const payload = getPersistablePayload();
   try {
     localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify({
       savedAt: payload.savedAt,
+      cloudUpdatedAt: payload.cloudUpdatedAt,
       profile: payload.profile,
       games: payload.games,
-      psnProfile: payload.psnProfile
+      psnProfile: payload.psnProfile,
+      activeSession: payload.activeSession
     }));
   } catch (e) {}
   try {
@@ -169,6 +251,94 @@ export async function saveState() {
     });
   } catch (e) {
     console.warn('Error saving to IndexedDB:', e);
+  }
+}
+
+export function scheduleCloudSave(delayMs = 2400) {
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(() => {
+    pushCloudStateNow({ silent: true }).catch(() => {});
+  }, delayMs);
+}
+
+export async function pushCloudStateNow(options = {}) {
+  const silent = Boolean(options.silent);
+  if (cloudPushInFlight) {
+    cloudPushQueued = true;
+    return false;
+  }
+  cloudPushInFlight = true;
+  setCloudStatus('saving');
+  try {
+    if (!state.cloudMeta.updatedAt) state.cloudMeta.updatedAt = Date.now();
+    const payload = getCloudSyncPayload();
+    const res = await callApi('guardarEstadoNube', [payload]);
+    const ts = Number((res && res.cloudUpdatedAt) || payload.cloudUpdatedAt);
+    state.cloudMeta.updatedAt = ts;
+    state.cloudMeta.lastSyncedAt = ts;
+    setCloudStatus('synced');
+    await writeLocalOnly();
+    return true;
+  } catch (err) {
+    const msg = (err && err.message) || 'Error guardando en Drive';
+    setCloudStatus(navigator.onLine ? 'error' : 'offline', msg);
+    if (!silent) throw err;
+    return false;
+  } finally {
+    cloudPushInFlight = false;
+    if (cloudPushQueued) {
+      cloudPushQueued = false;
+      scheduleCloudSave(1200);
+    }
+  }
+}
+
+export async function pullCloudStateIfNewer(serverUpdatedAt = 0, force = false) {
+  const remoteTs = Number(serverUpdatedAt) || 0;
+  const localTs = Number(state.cloudMeta.updatedAt) || 0;
+
+  // Caso 1: La nube tiene datos más recientes (o el usuario pidió bajar explícitamente)
+  if (force || (remoteTs > 0 && remoteTs > localTs)) {
+    setCloudStatus('syncing');
+    try {
+      const cloudData = await callApi('cargarEstadoNube', []);
+      if (cloudData && typeof cloudData === 'object') {
+        const cloudTs = Number(cloudData.cloudUpdatedAt || cloudData.savedAt) || Date.now();
+        if (force || cloudTs > localTs) {
+          applyCloudPayload(cloudData);
+          await writeLocalOnly();
+          setCloudStatus('synced');
+          return { action: 'pulled', updatedAt: cloudTs };
+        }
+      }
+      setCloudStatus('synced');
+      return { action: 'noop' };
+    } catch (err) {
+      setCloudStatus(navigator.onLine ? 'error' : 'offline', err.message || '');
+      if (force) throw err;
+      return { action: 'error' };
+    }
+  }
+
+  // Caso 2: Este dispositivo tiene cambios más recientes que Drive (o Drive aún está vacío)
+  if ((localTs > remoteTs && hasRichLocalData()) || (remoteTs === 0 && hasRichLocalData())) {
+    if (!state.cloudMeta.updatedAt) state.cloudMeta.updatedAt = Date.now();
+    const pushed = await pushCloudStateNow({ silent: true });
+    return { action: pushed ? 'pushed' : 'error' };
+  }
+
+  setCloudStatus('synced');
+  return { action: 'noop' };
+}
+
+export async function saveState(options = {}) {
+  const skipCloud = Boolean(options && options.skipCloud);
+  if (!skipCloud) {
+    state.cloudMeta.updatedAt = Date.now();
+  }
+  await writeLocalOnly();
+  if (!skipCloud) {
+    scheduleCloudSave(2400);
   }
 }
 
@@ -218,10 +388,13 @@ export async function loadState() {
     if (Array.isArray(payload.wishlist)) state.wishlist = payload.wishlist;
     if (Array.isArray(payload.collections)) state.collections = payload.collections;
     if (Array.isArray(payload.activity)) state.activity = payload.activity;
+    if (payload.activeSession && payload.activeSession.gameId) state.activeSession = payload.activeSession;
+    state.cloudMeta.updatedAt = Number(payload.cloudUpdatedAt || payload.savedAt) || 0;
+    state.cloudMeta.lastSyncedAt = Number(payload.lastCloudSync) || 0;
   }
 
   if (needsResave) {
-    await saveState();
+    await writeLocalOnly();
   }
   return Boolean(payload && state.games.length > 0);
 }
@@ -239,23 +412,7 @@ export async function importBackupJson(jsonText) {
   if (data.psnProfile) state.psnProfile = data.psnProfile;
   if (data.curatorPS) state.curatorPS = data.curatorPS;
   if (data.curatorSW) state.curatorSW = data.curatorSW;
-  if (data.profile) state.profile = { ...state.profile, ...data.profile };
-  if (data.gameMeta) state.gameMeta = data.gameMeta;
-  if (data.trophiesByGame) state.trophiesByGame = data.trophiesByGame;
-  if (data.trophyMetaByGame) state.trophyMetaByGame = data.trophyMetaByGame;
-  if (data.checklistsByGame) {
-    state.checklistsByGame = cleanLegacyChecklistsMap(data.checklistsByGame).map;
-  }
-  if (data.checklistMetaByGame) state.checklistMetaByGame = data.checklistMetaByGame;
-  if (data.roadmapsByGame) state.roadmapsByGame = data.roadmapsByGame;
-  if (data.guidesByGame) state.guidesByGame = data.guidesByGame;
-  if (data.trophyGuidesByGame) state.trophyGuidesByGame = data.trophyGuidesByGame;
-  if (Array.isArray(data.goals)) state.goals = data.goals;
-  if (Array.isArray(data.journal)) state.journal = data.journal;
-  if (Array.isArray(data.physical)) state.physical = data.physical;
-  if (Array.isArray(data.wishlist)) state.wishlist = data.wishlist;
-  if (Array.isArray(data.collections)) state.collections = data.collections;
-  if (Array.isArray(data.activity)) state.activity = data.activity;
+  applyCloudPayload(data);
   await saveState();
 }
 
@@ -285,7 +442,7 @@ export function setGameMeta(id, patch) {
   saveState();
 }
 
-// ==================== GUÍAS, CHECKLISTS Y MINI-GUÍAS (IndexedDB) ====================
+// ==================== GUÍAS, CHECKLISTS Y MINI-GUÍAS (IndexedDB + Drive) ====================
 
 export function normalizeTrophyKey(name) {
   return String(name || '')
@@ -343,6 +500,23 @@ export function setTrophyMeta(gameId, meta) {
   saveState();
 }
 
+export function getSessionElapsedMs(session = state.activeSession) {
+  if (!session) return 0;
+  const base = Number(session.accumulatedMs) || 0;
+  if (session.running && session.startedAt) {
+    return base + Math.max(0, Date.now() - Number(session.startedAt));
+  }
+  return base;
+}
+
+export function formatDurationClock(ms) {
+  const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function isNintendo(g) {
   return String((g && g.platform) || '').toLowerCase().includes('switch');
 }
@@ -355,10 +529,20 @@ export function getRealDate(g) {
   if (!g) return null;
   let raw = g.completedDate || g.lastUpdated || '';
   if (!raw && g.psnMeta) {
-    try {
-      const m = typeof g.psnMeta === 'string' ? JSON.parse(g.psnMeta) : g.psnMeta;
-      raw = m.lastUpdatedDateTime || m.completedDate || '';
-    } catch (e) {}
+    if (typeof g.psnMeta === 'string') {
+      const trimmed = g.psnMeta.trim();
+      if (trimmed.includes('|')) {
+        const parts = trimmed.split('|');
+        raw = String(parts[2] || '').trim();
+      } else if (trimmed.startsWith('{')) {
+        try {
+          const m = JSON.parse(trimmed);
+          raw = m.lastUpdatedDateTime || m.completedDate || '';
+        } catch (e) {}
+      }
+    } else if (typeof g.psnMeta === 'object') {
+      raw = g.psnMeta.lastUpdatedDateTime || g.psnMeta.completedDate || '';
+    }
   }
   if (!raw) return null;
   const d = new Date(raw);

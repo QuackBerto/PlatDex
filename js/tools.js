@@ -1,3 +1,4 @@
+import { APP_VERSION } from './config.js';
 import { state, isNintendo, getGameById, getGameMeta } from './store.js';
 import { esc, renderCover, platformBadge, statusBadge } from './ui.js';
 import { evaluatePlatinum } from './gameDetail.js';
@@ -193,11 +194,31 @@ export function renderPlanner() {
 }
 
 export function renderSettings() {
+  const cm = state.cloudMeta || {};
+  const lastSyncStr = cm.lastSyncedAt
+    ? new Date(cm.lastSyncedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Aún sin sincronizar';
+  const statusLabels = {
+    synced: { text: 'Al día con Google Drive', cls: 'text-[#39C98A] bg-[#39C98A]/15 border-[#39C98A]/35' },
+    saving: { text: 'Subiendo cambios...', cls: 'text-[#4BA8FF] bg-[#0070D1]/20 border-[#4BA8FF]/35' },
+    syncing: { text: 'Descargando de Drive...', cls: 'text-[#4BA8FF] bg-[#0070D1]/20 border-[#4BA8FF]/35' },
+    offline: { text: 'Sin conexión', cls: 'text-[#E7B957] bg-[#E7B957]/15 border-[#E7B957]/35' },
+    error: { text: 'Error al sincronizar', cls: 'text-[#E45C67] bg-[#E45C67]/15 border-[#E45C67]/35' },
+    idle: { text: 'Listo para sincronizar', cls: 'text-[#8DA4C3] bg-white/5 border-white/10' }
+  };
+  const stInfo = statusLabels[cm.status] || statusLabels.idle;
+  const guidesCnt = Object.keys(state.guidesByGame || {}).length;
+  const checklistsCnt = Object.keys(state.checklistsByGame || {}).length;
+  const miniGuidesCnt = Object.values(state.trophyGuidesByGame || {}).reduce((acc, m) => acc + Object.keys(m || {}).length, 0);
+
   return `
     <div class="space-y-6 max-w-3xl">
-      <div>
-        <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Configuración y gestión de datos</h1>
-        <p class="text-xs text-[#8DA4C3] mt-0.5">Personaliza tu perfil, sincroniza con Google Sheets / PSN y administra tus respaldos</p>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Configuración y gestión de datos</h1>
+          <p class="text-xs text-[#8DA4C3] mt-0.5">Personaliza tu perfil, sincroniza PC ↔ iPhone con Google Drive y administra tus respaldos</p>
+        </div>
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[#0070D1]/20 text-[#4BA8FF] border border-[#4BA8FF]/30">PlatDex v${esc(APP_VERSION)}</span>
       </div>
 
       <form onsubmit="PlatDex.saveProfileSettings(event)" class="pd-card p-5 space-y-4">
@@ -217,13 +238,57 @@ export function renderSettings() {
           <input type="url" id="set-avatar" value="${esc(state.profile.avatar || '')}" placeholder="https://..." class="pd-input w-full">
         </div>
         <div class="text-right">
-          <button type="submit" class="px-5 py-2 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Guardar perfil</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Guardar perfil</button>
         </div>
       </form>
 
+      <!-- Google Drive Cloud Sync (PC <-> iPhone) -->
+      <div class="pd-card p-5 space-y-4 border-[#4BA8FF]/25">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Sincronización PC ↔ iPhone</p>
+            <h2 class="text-sm font-bold text-[#E8F1FF] mt-0.5">Nube en Google Drive (PlatDex_CloudState.json)</h2>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${stInfo.cls}">${stInfo.text}</span>
+        </div>
+
+        <p class="text-xs text-[#8DA4C3] leading-relaxed">
+          Tus guías de platino IA, contadores de coleccionables, mini-guías por trofeo, Gaming Journal, Objetivos, Sagas y Wishlist se sincronizan automáticamente con tu Google Drive para que tengas exactamente el mismo avance en PC y iPhone.
+        </p>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+          <div class="rounded-xl bg-[#101A2B] border border-white/[0.06] p-2.5">
+            <p class="text-[10px] text-[#8DA4C3] uppercase">Guías IA</p>
+            <p class="text-sm font-mono font-bold text-[#E8F1FF] mt-0.5">${guidesCnt}</p>
+          </div>
+          <div class="rounded-xl bg-[#101A2B] border border-white/[0.06] p-2.5">
+            <p class="text-[10px] text-[#8DA4C3] uppercase">Checklists</p>
+            <p class="text-sm font-mono font-bold text-[#E8F1FF] mt-0.5">${checklistsCnt}</p>
+          </div>
+          <div class="rounded-xl bg-[#101A2B] border border-white/[0.06] p-2.5">
+            <p class="text-[10px] text-[#8DA4C3] uppercase">Mini-guías</p>
+            <p class="text-sm font-mono font-bold text-[#E8F1FF] mt-0.5">${miniGuidesCnt}</p>
+          </div>
+          <div class="rounded-xl bg-[#101A2B] border border-white/[0.06] p-2.5">
+            <p class="text-[10px] text-[#8DA4C3] uppercase">Sesiones</p>
+            <p class="text-sm font-mono font-bold text-[#E8F1FF] mt-0.5">${(state.journal || []).length}</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#8DA4C3]">
+          <span>Última sincronización: <b class="text-[#E8F1FF]">${esc(lastSyncStr)}</b></span>
+          ${cm.error ? `<span class="text-[#E45C67]">${esc(cm.error)}</span>` : ''}
+        </div>
+
+        <div class="flex flex-wrap gap-2.5 pt-1">
+          <button type="button" onclick="PlatDex.syncCloudNow()" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">☁ Subir cambios a Drive</button>
+          <button type="button" onclick="PlatDex.pullCloudNow()" class="px-4 py-2 rounded-xl bg-[#1E3049] hover:bg-[#263C5B] text-[#4BA8FF] text-xs font-bold border border-[#4BA8FF]/30 transition">⬇ Traer versión de Drive</button>
+        </div>
+      </div>
+
       <div class="pd-card p-5 space-y-4">
-        <h2 class="text-sm font-bold text-[#E8F1FF]">Respaldos e importación (JSON)</h2>
-        <p class="text-xs text-[#8DA4C3]">Exporta toda tu información local (checklists de trofeos, Journal, Wishlist, Colección física, Objetivos y Sagas) para restaurarla en otro dispositivo o navegador.</p>
+        <h2 class="text-sm font-bold text-[#E8F1FF]">Respaldos locales e importación (JSON)</h2>
+        <p class="text-xs text-[#8DA4C3]">Descarga una copia manual completa en archivo JSON o restaura un respaldo anterior.</p>
         <div class="flex flex-wrap gap-3">
           <button type="button" onclick="PlatDex.exportBackup()" class="px-4 py-2.5 rounded-xl bg-[#39C98A]/15 hover:bg-[#39C98A] text-[#39C98A] hover:text-[#080D18] text-xs font-bold border border-[#39C98A]/35 transition">⬇ Exportar respaldo JSON</button>
           <label class="px-4 py-2.5 rounded-xl bg-[#1E3049] hover:bg-[#0070D1] text-[#E8F1FF] text-xs font-bold border border-white/10 cursor-pointer transition">

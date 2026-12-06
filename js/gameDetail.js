@@ -1,6 +1,7 @@
 import { STATUSES, CHECKLIST_CATEGORIES } from './config.js';
 import {
-  state, getGameById, getGameMeta, getGameGuide, getChecklistMeta, isNintendo
+  state, getGameById, getGameMeta, getGameGuide, getChecklistMeta, isNintendo,
+  getSessionElapsedMs, formatDurationClock
 } from './store.js';
 import { esc, renderCover, cleanCoverUrl, statusBadge, platformBadge, formatShortDate } from './ui.js';
 import { renderGameTrophiesTab, computeTrophyStats } from './trophies.js';
@@ -62,6 +63,49 @@ export function evaluatePlatinum(g) {
   return { label: 'Poco recomendable', tone: 'text-[#E45C67] bg-[#E45C67]/15 border-[#E45C67]/35', reasons };
 }
 
+function renderSessionTimerBar(g) {
+  const sess = state.activeSession;
+  const isThisGame = Boolean(sess && String(sess.gameId) === String(g.id));
+  const isOtherGame = Boolean(sess && String(sess.gameId) !== String(g.id));
+
+  if (isThisGame) {
+    const elapsed = formatDurationClock(getSessionElapsedMs(sess));
+    return `
+      <div class="rounded-xl bg-[#0B1220] border ${sess.running ? 'border-[#39C98A]/45' : 'border-[#E7B957]/40'} px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0 ${sess.running ? 'bg-[#39C98A] animate-pulse' : 'bg-[#E7B957]'}"></span>
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider ${sess.running ? 'text-[#39C98A]' : 'text-[#E7B957]'}">${sess.running ? 'Cronómetro activo' : 'Sesión en pausa'}</p>
+            <p data-session-clock class="font-mono text-base font-extrabold text-[#E8F1FF] leading-tight">${elapsed}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="PlatDex.toggleSessionTimer()" class="px-3 py-1.5 rounded-lg bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xs font-bold text-[#E8F1FF] transition">
+            ${sess.running ? '⏸ Pausar' : '▶ Reanudar'}
+          </button>
+          <button type="button" onclick="PlatDex.openFinishSessionModal()" class="px-3 py-1.5 rounded-lg bg-[#39C98A] hover:bg-[#39C98A]/85 text-[#080D18] text-xs font-extrabold transition">
+            ✓ Terminar y guardar
+          </button>
+          <button type="button" onclick="PlatDex.discardSessionTimer()" class="px-2.5 py-1.5 rounded-lg bg-[#E45C67]/15 hover:bg-[#E45C67]/25 border border-[#E45C67]/30 text-[#E45C67] text-xs font-bold transition" title="Descartar sesión">✕</button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="rounded-xl bg-[#0B1220]/70 border border-white/[0.06] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="text-[11px] text-[#8DA4C3]">
+        ${isOtherGame
+          ? `Sesión activa en <button type="button" onclick="PlatDex.openGame('${esc(sess.gameId)}', 'trophies')" class="text-[#4BA8FF] font-semibold hover:underline">${esc(sess.gameTitle)}</button> (<span data-session-clock class="font-mono text-[#E8F1FF]">${formatDurationClock(getSessionElapsedMs(sess))}</span>)`
+          : 'Cronometra tu sesión de juego y guárdala directo en tu Gaming Journal.'}
+      </div>
+      <button type="button" onclick="PlatDex.startSessionTimer('${esc(g.id)}')" class="px-3 py-1.5 rounded-lg bg-[#17263C] hover:bg-[#0070D1] border border-[#4BA8FF]/30 text-[#4BA8FF] hover:text-white text-xs font-bold transition">
+        ⏱ Iniciar sesión
+      </button>
+    </div>
+  `;
+}
+
 function renderActivePlatinumHud(g) {
   const key = String(g.id);
   const isSw = isNintendo(g);
@@ -109,10 +153,12 @@ function renderActivePlatinumHud(g) {
         ` : `<span class="text-[11px] font-bold text-[#39C98A]">✓ Todas las fases de la ruta completadas</span>`}
       </div>
 
+      ${renderSessionTimerBar(g)}
+
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <button type="button" onclick="PlatDex.setGameTab('trophies')" class="rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] p-3 text-left transition">
           <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8DA4C3]">
-            <span>${isSw ? 'Hitos 100%' : 'Trofeos'}</span>
+            <span>${isSw ? 'Hitos 100%' : 'Trofeos base'}</span>
             <span class="font-mono font-bold ${tStats.pct >= 100 && tStats.total > 0 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${tStats.total ? `${tStats.earned}/${tStats.total} (${tStats.pct}%)` : 'Sin cargar'}</span>
           </div>
           <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
@@ -126,7 +172,7 @@ function renderActivePlatinumHud(g) {
             <span class="font-mono font-bold ${chkPct >= 100 && rawChecklist.length > 0 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${rawChecklist.length ? `${chkDone}/${rawChecklist.length} (${chkPct}%)` : 'Sin generar'}</span>
           </div>
           <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div class="bar-fill h-full ${chkPct >= 100 && rawChecklist.length > 0 ? 'bg-[#39C98A]' : 'bg-[#39C98A]'}" style="width:${chkPct}%"></div>
+            <div class="bar-fill h-full bg-[#39C98A]" style="width:${chkPct}%"></div>
           </div>
         </button>
 
@@ -216,7 +262,7 @@ export function renderGameDetail() {
         </div>
       </div>
 
-      <!-- Active Platinum Companion HUD -->
+      <!-- Active Platinum Companion HUD + Live Timer -->
       ${renderActivePlatinumHud(g)}
 
       <!-- Tab Content -->
@@ -354,7 +400,6 @@ function renderChecklistTab(g) {
   const meta = getChecklistMeta(key);
   const isLoading = guideUIState.loadingChecklistGameId === key || guideUIState.loadingGuideGameId === key;
 
-  // Normalize counters for backward compatibility
   const items = rawItems.map((it) => {
     const target = Math.max(1, Number(it.targetCount) || 1);
     const current = Math.max(0, Math.min(target, it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0)));
@@ -378,7 +423,6 @@ function renderChecklistTab(g) {
   else if (activeFilter === 'counters') filtered = items.filter((it) => it.targetCount > 1);
   else if (activeFilter !== 'all') filtered = items.filter((it) => it.category === activeFilter);
 
-  // Group filtered items by category
   const grouped = {};
   filtered.forEach((it) => {
     const cat = it.category || 'General';
@@ -496,6 +540,7 @@ function renderChecklistItemRow(gameId, it) {
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-xs sm:text-sm ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-semibold'}">${esc(it.text)}</span>
               ${it.missable ? '<span class="px-1.5 py-0.5 rounded bg-[#E7B957]/15 text-[#E7B957] border border-[#E7B957]/30 text-[10px] font-bold">Perdible</span>' : ''}
+              ${it.linkedTrophyId ? '<span class="px-1.5 py-0.5 rounded bg-[#0070D1]/20 text-[#4BA8FF] border border-[#4BA8FF]/25 text-[10px] font-semibold">Vinculado a trofeo</span>' : ''}
             </div>
             ${it.detail ? `<p class="text-[11px] text-[#8DA4C3] mt-0.5 leading-relaxed">${esc(it.detail)}</p>` : ''}
             ${hasCounter ? `
@@ -542,7 +587,7 @@ function renderGuideTab(g) {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-bold text-[#E8F1FF]">${isSw ? 'Guía táctica de 100% (IA + Google Search)' : 'Guía táctica de Platino (IA + Google Search)'}</h3>
-            <p class="text-xs text-[#8DA4C3]">Ruta específica, perdibles y checklist con coleccionables reales guardados en IndexedDB</p>
+            <p class="text-xs text-[#8DA4C3]">Ruta específica, perdibles y checklist con coleccionables reales guardados en IndexedDB y Google Drive</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="btn-gen-full-guide" ${isLoading ? 'disabled' : ''} onclick="PlatDex.generateFullGuide('${esc(g.id)}', ${Boolean(guide)})" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">
