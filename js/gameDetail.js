@@ -1,4 +1,5 @@
 import { STATUSES, CHECKLIST_CATEGORIES } from './config.js';
+import { isNoPlatPs } from './store.js';
 import {
   state, getGameById, getGameMeta, getGameGuide, getChecklistMeta, isNintendo,
   getSessionElapsedMs, formatDurationClock
@@ -326,7 +327,7 @@ export function renderGameDetail() {
   const m = getGameMeta(g.id);
   const coverUrl = cleanCoverUrl(g);
   const tab = state.activeGameTab || 'summary';
-  const isSw = isNintendo(g);
+  const isSw = isNintendo(g) || isNoPlatPs(g);
   const accent = getGameAccent(g);
 
   const trophies = state.trophiesByGame[key] || [];
@@ -478,7 +479,7 @@ export function renderGameDetail() {
 
 function renderSummaryTab(g, m) {
   const evalRes = evaluatePlatinum(g);
-  const availStatuses = isNintendo(g) ? STATUSES.filter((s) => s !== 'Platinado') : STATUSES;
+  const availStatuses = (isNintendo(g) || isNoPlatPs(g)) ? STATUSES.filter((s) => s !== 'Platinado') : STATUSES;
 
   return `
     <div class="space-y-5">
@@ -569,6 +570,19 @@ function renderSummaryTab(g, m) {
             <input type="url" id="ed-cover" value="${esc(cleanCoverUrl(g))}" class="pd-input w-full">
           </div>
         </div>
+
+        ${!isNintendo(g) ? `
+          <div class="rounded-xl bg-[#101A2B] border border-white/[0.08] p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-bold text-[#E8F1FF]">Juego de PlayStation sin trofeo Platino</p>
+              <p class="text-[11px] text-[#8DA4C3]">Actívalo si solo tiene trofeos normales (meta 100% PSN, se separa en Backlog y Trophy Room).</p>
+            </div>
+            <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
+              <input type="checkbox" id="ed-noplat" ${isNoPlatPs(g) ? 'checked' : ''} class="w-4 h-4 accent-[#4BA8FF] rounded">
+              <span class="text-xs font-bold text-[#4BA8FF]">Sin Platino</span>
+            </label>
+          </div>
+        ` : ''}
 
         <div class="flex items-center justify-between pt-3 border-t border-white/[0.06]">
           <button type="button" onclick="PlatDex.deleteGame('${esc(g.id)}')" class="text-xs font-bold text-[#E45C67] hover:underline">Eliminar juego</button>

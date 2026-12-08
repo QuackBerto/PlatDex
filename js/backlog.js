@@ -1,4 +1,4 @@
-import { state, isNintendo } from './store.js';
+import { state, isNintendo, isNoPlatPs } from './store.js';
 import { esc, posterCard } from './ui.js';
 
 export const backlogUI = { tab: 'pending' };
@@ -16,10 +16,12 @@ function renderBacklogHubNav(active) {
 
 export function renderBacklog() {
   const pending = state.games.filter((g) => g.status === 'Pendiente' || g.status === 'En pausa');
+  const noPlatPs = pending.filter((g) => isNoPlatPs(g));
+  const platEligiblePending = pending.filter((g) => !isNoPlatPs(g));
   const started = state.games.filter((g) => (g.status === 'Pendiente' || g.status === 'Jugando' || g.status === 'En pausa') && Number(g.progress) > 0 && Number(g.progress) < 100)
     .sort((a, b) => Number(b.progress) - Number(a.progress));
   const abandoned = state.games.filter((g) => g.status === 'Abandonado');
-  const quickPlats = pending.filter((g) => Number(g.duration) > 0 && Number(g.duration) <= 15 && Number(g.difficulty) <= 5)
+  const quickPlats = platEligiblePending.filter((g) => !isNintendo(g) && Number(g.duration) > 0 && Number(g.duration) <= 15 && Number(g.difficulty) <= 5)
     .sort((a, b) => Number(a.duration) - Number(b.duration));
   const shorts = pending.filter((g) => Number(g.duration) > 0 && Number(g.duration) <= 15)
     .sort((a, b) => Number(a.duration) - Number(b.duration));
@@ -34,6 +36,7 @@ export function renderBacklog() {
 
   const tabs = [
     { id: 'pending', label: `Pendientes (${pending.length})`, list: pending },
+    { id: 'noPlatPs', label: `Sin Platino · 100% PS (${noPlatPs.length})`, list: noPlatPs },
     { id: 'started', label: `Empezados (${started.length})`, list: started },
     { id: 'quickPlats', label: `Platinos rápidos (${quickPlats.length})`, list: quickPlats },
     { id: 'shorts', label: `Cortos ≤15h (${shorts.length})`, list: shorts },

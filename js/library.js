@@ -1,5 +1,5 @@
 import { PLATFORMS, STATUSES } from './config.js';
-import { state, getGameMeta, isNintendo } from './store.js';
+import { state, getGameMeta, isNintendo, isNoPlatPs } from './store.js';
 import { esc, posterCard, renderCover, statusBadge, platformBadge } from './ui.js';
 
 export const libraryUI = {
@@ -29,6 +29,8 @@ export function getFilteredLibraryGames() {
   }
   if (f.platform !== 'all') {
     if (f.platform === 'PS') list = list.filter((g) => !isNintendo(g));
+    else if (f.platform === 'PS_PLAT') list = list.filter((g) => !isNintendo(g) && !isNoPlatPs(g));
+    else if (f.platform === 'PS_NOPLAT') list = list.filter((g) => isNoPlatPs(g));
     else if (f.platform === 'Nintendo') list = list.filter((g) => isNintendo(g));
     else list = list.filter((g) => g.platform === f.platform);
   }
@@ -134,6 +136,7 @@ export function renderLibrary() {
     { label: 'Jugando', active: f.status === 'Jugando', click: "PlatDex.toggleQuickLibFilter('status', 'Jugando')" },
     { label: 'PS5', active: f.platform === 'PS5', click: "PlatDex.toggleQuickLibFilter('platform', 'PS5')" },
     { label: 'PS4', active: f.platform === 'PS4', click: "PlatDex.toggleQuickLibFilter('platform', 'PS4')" },
+    { label: 'Sin Platino PS', active: f.platform === 'PS_NOPLAT', click: "PlatDex.toggleQuickLibFilter('platform', 'PS_NOPLAT')" },
     { label: 'Nintendo', active: f.platform === 'Nintendo', click: "PlatDex.toggleQuickLibFilter('platform', 'Nintendo')" },
     { label: 'Cortos ≤15h', active: f.duration === 'short', click: "PlatDex.toggleQuickLibFilter('duration', 'short')" },
     { label: 'En progreso', active: f.progress === 'inprogress', click: "PlatDex.toggleQuickLibFilter('progress', 'inprogress')" },
@@ -185,6 +188,8 @@ export function renderLibrary() {
             <select onchange="PlatDex.setLibFilter('platform', this.value)" class="pd-input">
               <option value="all" ${f.platform === 'all' ? 'selected' : ''}>Plataforma: Todas</option>
               <option value="PS" ${f.platform === 'PS' ? 'selected' : ''}>Todo PlayStation</option>
+              <option value="PS_PLAT" ${f.platform === 'PS_PLAT' ? 'selected' : ''}>PS con Platino</option>
+              <option value="PS_NOPLAT" ${f.platform === 'PS_NOPLAT' ? 'selected' : ''}>PS Sin Platino (100%)</option>
               <option value="Nintendo" ${f.platform === 'Nintendo' ? 'selected' : ''}>Todo Nintendo</option>
               ${PLATFORMS.map((p) => `<option value="${p}" ${f.platform === p ? 'selected' : ''}>${p}</option>`).join('')}
             </select>

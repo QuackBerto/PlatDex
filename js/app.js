@@ -4,7 +4,7 @@ import {
   state, loadState, saveState, exportBackupJson, importBackupJson,
   pushCloudStateNow, pullCloudStateIfNewer,
   getGameById, getGameMeta, setGameMeta, setGameGuide, setChecklistMeta,
-  getTrophyGuide, normalizeTrophyKey, isNintendo, logActivity,
+  getTrophyGuide, normalizeTrophyKey, isNintendo, isNoPlatPs, logActivity,
   getSessionElapsedMs, formatDurationClock
 } from './store.js';
 import {
@@ -424,6 +424,15 @@ window.PlatDex = {
       saga: document.getElementById('ed-saga').value.trim(),
       format: document.getElementById('ed-format').value
     });
+    const noPlatEl = document.getElementById('ed-noplat');
+    if (noPlatEl) {
+      const nextNoPlat = Boolean(noPlatEl.checked);
+      setGameMeta(id, { noPlatinum: nextNoPlat });
+      g.hasPlatinum = !nextNoPlat;
+      if (nextNoPlat && g.status === 'Platinado') {
+        g.status = '100% Completado';
+      }
+    }
 
     saveState();
     renderCurrentView();
@@ -1800,7 +1809,14 @@ window.PlatDex = {
     notify('Sincronizando con PlayStation Network...');
     try {
       const res = await callApi('sincronizarPSN', []);
-      if (res && Array.isArray(res.games)) state.games = res.games;
+      if (res && Array.isArray(res.games)) {
+        state.games = res.games;
+        res.games.forEach((gm) => {
+          if (typeof gm.hasPlatinum === 'boolean') {
+            setGameMeta(gm.id, { noPlatinum: !gm.hasPlatinum });
+          }
+        });
+      }
       if (res && res.psnProfile) state.psnProfile = res.psnProfile;
       await saveState({ skipCloud: true });
       renderCurrentView();

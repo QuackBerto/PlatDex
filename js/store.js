@@ -532,6 +532,33 @@ export function formatDurationClock(ms) {
   return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+
+export function isNoPlatPs(g) {
+  if (!g || isNintendo(g)) return false;
+  const plat = String(g.platform || '').toLowerCase();
+  const isPs = plat.includes('ps5') || plat.includes('ps4') || plat.includes('playstation') || plat.includes('vita') || plat.includes('ps3');
+  if (!isPs) return false;
+
+  const meta = getGameMeta(g.id);
+  if (meta && meta.noPlatinum === true) return true;
+  if (meta && meta.noPlatinum === false) return false;
+
+  if (g.hasPlatinum === false || g.noPlatinum === true) return true;
+  if (g.hasPlatinum === true || g.noPlatinum === false) return false;
+
+  const alertsStr = String(g.alerts || '').toLowerCase();
+  if (alertsStr.includes('sin platino') || alertsStr.includes('no platino') || alertsStr.includes('100% ps')) {
+    return true;
+  }
+
+  const trophies = state.trophiesByGame[String(g.id)];
+  if (Array.isArray(trophies) && trophies.length > 0) {
+    return !trophies.some((t) => t && t.type === 'platinum');
+  }
+
+  return false;
+}
+
 export function isNintendo(g) {
   return String((g && g.platform) || '').toLowerCase().includes('switch');
 }
@@ -567,8 +594,9 @@ export function getRealDate(g) {
 export function getPlayerStats() {
   const games = state.games;
   const total = games.length;
-  const plats = games.filter((g) => !isNintendo(g) && g.status === 'Platinado').length;
+  const plats = games.filter((g) => !isNintendo(g) && !isNoPlatPs(g) && g.status === 'Platinado').length;
   const nintendo100 = games.filter((g) => isNintendo(g) && g.status === '100% Completado').length;
+  const psNoPlat100 = games.filter((g) => isNoPlatPs(g) && g.status === '100% Completado').length;
   const full100 = games.filter((g) => g.status === '100% Completado').length;
   const story = games.filter((g) => g.status === 'Completado').length;
   const completed = plats + full100 + story;
@@ -593,7 +621,7 @@ export function getPlayerStats() {
   const levelProgress = nextLvlXp > prevLvlXp ? Math.min(100, Math.round(((xp - prevLvlXp) / (nextLvlXp - prevLvlXp)) * 100)) : 100;
 
   return {
-    total, plats, nintendo100, full100, story, completed, playing, pending, abandoned,
+    total, plats, nintendo100, psNoPlat100, full100, story, completed, playing, pending, abandoned,
     completionRate, hoursPlayed, xp, level, levelProgress
   };
 }

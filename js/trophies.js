@@ -1,5 +1,5 @@
 import {
-  state, saveState, getGameById, isNintendo, getRealDate, logActivity,
+  state, saveState, getGameById, isNintendo, isNoPlatPs, getRealDate, logActivity,
   getTrophyGuide, setTrophyGuide, getTrophyMeta, setTrophyMeta, normalizeTrophyKey
 } from './store.js';
 import { esc, trophySvg, renderCover, cleanCoverUrl, formatShortDate, notify, celebrate } from './ui.js';
@@ -729,7 +729,8 @@ export function recalculateGameProgressFromTrophies(gameId, pushToSheets = true)
   const prevStatus = g.status;
   g.progress = stats.pct;
 
-  const platTrophy = list.find((t) => t.type === 'platinum');
+  const noPlat = isNoPlatPs(g);
+  const platTrophy = !noPlat ? list.find((t) => t.type === 'platinum') : null;
   if (platTrophy && platTrophy.earned && !isNintendo(g)) {
     g.status = 'Platinado';
     if (!g.completedDate) g.completedDate = new Date().toISOString();
@@ -737,11 +738,11 @@ export function recalculateGameProgressFromTrophies(gameId, pushToSheets = true)
       celebrate(false);
       logActivity('plat', `¡Platino conseguido en ${g.title}!`, g.id);
     }
-  } else if (stats.pct === 100 && isNintendo(g)) {
+  } else if (stats.pct === 100 && (isNintendo(g) || noPlat)) {
     g.status = '100% Completado';
     if (!g.completedDate) g.completedDate = new Date().toISOString();
     if (prevStatus !== '100% Completado') {
-      celebrate(true);
+      celebrate(isNintendo(g));
       logActivity('plat', `¡100% completado en ${g.title}!`, g.id);
     }
   }
@@ -753,17 +754,28 @@ export function recalculateGameProgressFromTrophies(gameId, pushToSheets = true)
 }
 
 /* =========================================================
-   TROPHY ROOM & TROPHY HALL 3D (Section 10)
+   TROPHY ROOM & TROPHY HALL 3D (Separado: Platinos PS | 100% Switch | 100% PS Sin Platino)
    ========================================================= */
 let hallPieces = [];
 let hallActiveIdx = 0;
 
+function normalizeEcoTab(eco) {
+  if (eco === 'Switch') return 'Switch';
+  if (eco === 'PS_NOPLAT') return 'PS_NOPLAT';
+  return 'PS';
+}
+
 function getFilteredTrophyRoomPieces() {
   const f = state.trophyRoomFilter;
-  const allConquests = state.games.filter((g) => (!isNintendo(g) && g.status === 'Platinado') || (isNintendo(g) && g.status === '100% Completado'));
-  let pieces = allConquests.map((g, i) => ({ ...g, _num: i + 1, _date: getRealDate(g) }));
-  if (f.eco === 'PS') pieces = pieces.filter((g) => !isNintendo(g));
-  else if (f.eco === 'Switch') pieces = pieces.filter((g) => isNintendo(g));
+  const activeEco = normalizeEcoTab(f.eco);
+
+  const psPlats = state.games.filter((g) => !isNintendo(g) && !isNoPlatPs(g) && g.status === 'Platinado');
+  const sw100 = state.games.filter((g) => isNintendo(g) && g.status === '100% Completado');
+  const psNoPlat100 = state.games.filter((g) => isNoPlatPs(g) && g.status === '100% Completado');
+
+  const ecoConquests = activeEco === 'Switch' ? sw100 : (activeEco === 'PS_NOPLAT' ? psNoPlat100 : psPlats);
+  let pieces = ecoConquests.map((g, i) => ({ ...g, _num: i + 1, _date: getRealDate(g) }));
+
   if (f.year !== 'all') pieces = pieces.filter((g) => String(g._date?.getFullYear() || '') === String(f.year));
   if (f.diff === 'hard') pieces = pieces.filter((g) => Number(g.difficulty) >= 7);
   if (f.search.trim()) {
@@ -773,16 +785,30 @@ function getFilteredTrophyRoomPieces() {
   if (f.sort === 'recent') pieces.sort((a, b) => ((b._date?.getTime() || 0) - (a._date?.getTime() || 0)) || (b._num - a._num));
   else if (f.sort === 'hard') pieces.sort((a, b) => (Number(b.difficulty) - Number(a.difficulty)) || (Number(b.duration) - Number(a.duration)));
   else if (f.sort === 'hours') pieces.sort((a, b) => Number(b.duration) - Number(a.duration));
-  return { allConquests, pieces };
+  return { activeEco, psPlats, sw100, psNoPlat100, ecoConquests, pieces };
 }
 
-function renderTrophyRoomBodyHtml(pieces) {
+function getEcoBadgeLabel(g, activeEco) {
+  if (activeEco === 'Switch') return '100%';
+  if (activeEco === 'PS_NOPLAT') return '100% PS';
+  return 'PLAT';
+}
+
+function renderTrophyRoomBodyHtml(pieces, activeEco) {
   hallPieces = pieces;
   hallActiveIdx = 0;
+  const isSwTab = activeEco === 'Switch';
+  const isNoPlatTab = activeEco === 'PS_NOPLAT';
 
   if (!pieces.length) {
-    return `<div class="pd-card p-12 text-center text-xs text-[#8DA4C3]">Sin conquistas para este filtro.</div>`;
+    const emptyMsg = isSwTab
+      ? 'Sin juegos al 100% de Nintendo para este filtro.'
+      : (isNoPlatTab ? 'Sin juegos de PlayStation sin platino completados al 100%.' : 'Sin trofeos Platino de PlayStation para este filtro.');
+    return `<div class="pd-card p-12 text-center text-xs text-[#8DA4C3]">${emptyMsg}</div>`;
   }
+
+  const badgeText = getEcoBadgeLabel(pieces[0], activeEco);
+  const badgeCls = isSwTab ? 'bg-[#E45C67] text-white' : (isNoPlatTab ? 'bg-[#39C98A] text-[#080D18]' : 'bg-[#0070D1] text-white');
 
   if (state.trophyRoomMode === 'grid') {
     return `
@@ -793,7 +819,7 @@ function renderTrophyRoomBodyHtml(pieces) {
               ${renderCover(g, 'w-full h-full group-hover:scale-105 transition duration-500')}
               <div class="absolute inset-0 bg-gradient-to-t from-[#080D18] via-[#080D18]/20 to-transparent"></div>
               <span class="absolute top-2 left-2 font-mono text-[10px] font-bold bg-[#080D18]/80 px-1.5 py-0.5 rounded border border-white/10">#${String(g._num).padStart(2, '0')}</span>
-              <span class="absolute top-2 right-2 text-[9px] font-extrabold px-1.5 py-0.5 rounded ${isNintendo(g) ? 'bg-[#E45C67] text-white' : 'bg-[#0070D1] text-white'}">${isNintendo(g) ? '100%' : 'PLAT'}</span>
+              <span class="absolute top-2 right-2 text-[9px] font-extrabold px-1.5 py-0.5 rounded ${badgeCls}">${badgeText}</span>
               <div class="absolute bottom-2.5 inset-x-2.5">
                 <h4 class="text-xs font-bold text-[#E8F1FF] line-clamp-2 leading-tight">${esc(g.title)}</h4>
                 <p class="text-[10px] font-mono text-[#8DA4C3] mt-0.5">${g._date ? formatShortDate(g._date) + ' · ' : ''}Dif. ${g.difficulty || '-'}/10</p>
@@ -810,7 +836,7 @@ function renderTrophyRoomBodyHtml(pieces) {
       <div id="hall-ambient" class="hall-ambient" style="background-image:${cleanCoverUrl(pieces[0]) ? `url('${esc(cleanCoverUrl(pieces[0]))}')` : 'none'}"></div>
       <div class="absolute inset-0 bg-gradient-to-t from-[#080D18] via-black/30 to-black/40 pointer-events-none"></div>
       <div class="relative z-10 flex items-center justify-between px-5 pt-4">
-        <span id="hall-counter" class="text-xs font-mono font-bold text-[#4BA8FF] bg-[#080D18]/75 px-3 py-1 rounded-full border border-white/10">#01 / ${String(pieces.length).padStart(2, '0')}</span>
+        <span id="hall-counter" class="text-xs font-mono font-bold ${isSwTab ? 'text-[#E45C67]' : (isNoPlatTab ? 'text-[#39C98A]' : 'text-[#4BA8FF]')} bg-[#080D18]/75 px-3 py-1 rounded-full border border-white/10">#01 / ${String(pieces.length).padStart(2, '0')}</span>
         <div class="flex gap-2">
           <button type="button" onclick="PlatDex.stepHall(-1)" class="w-8 h-8 rounded-full bg-[#080D18]/75 hover:bg-[#0070D1] text-white border border-white/15 flex items-center justify-center text-xs transition">&larr;</button>
           <button type="button" onclick="PlatDex.stepHall(1)" class="w-8 h-8 rounded-full bg-[#080D18]/75 hover:bg-[#0070D1] text-white border border-white/15 flex items-center justify-center text-xs transition">&rarr;</button>
@@ -822,13 +848,13 @@ function renderTrophyRoomBodyHtml(pieces) {
             <div class="hall-frame plat-holo relative aspect-[2/3] rounded-2xl overflow-hidden bg-[#080D18] border border-white/15">
               ${renderCover(g, 'w-full h-full')}
               <span class="absolute top-2.5 left-2.5 font-mono text-[10px] font-bold bg-[#080D18]/80 px-2 py-0.5 rounded">#${String(g._num).padStart(2, '0')}</span>
-              <span class="absolute top-2.5 right-2.5 text-[10px] font-bold px-2 py-0.5 rounded ${isNintendo(g) ? 'bg-[#E45C67] text-white' : 'bg-[#0070D1] text-white'}">${isNintendo(g) ? '100%' : 'PLAT'}</span>
+              <span class="absolute top-2.5 right-2.5 text-[10px] font-bold px-2 py-0.5 rounded ${badgeCls}">${badgeText}</span>
             </div>
           </div>
         `).join('')}
       </div>
       <div id="hall-caption" class="relative z-10 px-6 pb-6 text-center space-y-1.5">
-        ${renderHallCaptionHtml(pieces[0])}
+        ${renderHallCaptionHtml(pieces[0], activeEco)}
       </div>
     </div>
   `;
@@ -837,44 +863,83 @@ function renderTrophyRoomBodyHtml(pieces) {
 export function updateTrophyRoomListOnly() {
   const container = document.getElementById('trophy-room-content-root');
   if (!container) return false;
-  const { pieces } = getFilteredTrophyRoomPieces();
-  container.innerHTML = renderTrophyRoomBodyHtml(pieces);
+  const { activeEco, pieces } = getFilteredTrophyRoomPieces();
+  container.innerHTML = renderTrophyRoomBodyHtml(pieces, activeEco);
   return true;
 }
 
 export function renderTrophyRoom() {
   const f = state.trophyRoomFilter;
-  const { allConquests, pieces } = getFilteredTrophyRoomPieces();
-  const years = Array.from(new Set(allConquests.map((g) => getRealDate(g)?.getFullYear()).filter(Boolean))).sort((a, b) => b - a);
+  const { activeEco, psPlats, sw100, psNoPlat100, ecoConquests, pieces } = getFilteredTrophyRoomPieces();
+  const isSwTab = activeEco === 'Switch';
+  const isNoPlatTab = activeEco === 'PS_NOPLAT';
+  const years = Array.from(new Set(ecoConquests.map((g) => getRealDate(g)?.getFullYear()).filter(Boolean))).sort((a, b) => b - a);
   const et = (state.psnProfile && state.psnProfile.earnedTrophies) || {};
-  const curator = state.curatorPS || state.curatorSW;
+  const curator = isSwTab ? state.curatorSW : state.curatorPS;
+
+  const ecoHours = ecoConquests.reduce((sum, g) => sum + (Number(g.duration) || 0), 0);
+  const ecoAvgDiff = ecoConquests.length
+    ? (ecoConquests.reduce((sum, g) => sum + (Number(g.difficulty) || 0), 0) / ecoConquests.length).toFixed(1)
+    : '-';
 
   return `
-    <div class="space-y-6">
-      <!-- Trophy Room Header -->
-      <div class="pd-card p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div class="space-y-1">
-          <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-[#4BA8FF]">Vitrina de logros</span>
-          <h1 class="text-2xl md:text-3xl font-extrabold text-[#E8F1FF]">Mis trofeos · Trophy Room</h1>
-          <p class="text-xs text-[#8DA4C3]">${allConquests.length} conquistas totales (${allConquests.filter((g) => !isNintendo(g)).length} Platinos PS · ${allConquests.filter((g) => isNintendo(g)).length} Nintendo 100%)</p>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-4 bg-[#0B1220] border border-white/[0.08] rounded-2xl px-5 py-3.5">
-          <div>
-            <p class="text-[10px] uppercase text-[#8DA4C3]">Nivel PSN</p>
-            <p class="text-xl font-extrabold font-mono text-[#E8F1FF]">${state.psnProfile?.trophyLevel || '-'}</p>
-          </div>
-          <div class="h-8 w-px bg-white/10"></div>
-          <div class="flex items-center gap-4">
-            <div class="flex items-center gap-1.5">${trophySvg('platinum')}<span class="font-mono text-xs font-bold">${et.platinum ?? '-'}</span></div>
-            <div class="flex items-center gap-1.5">${trophySvg('gold')}<span class="font-mono text-xs font-bold">${et.gold ?? '-'}</span></div>
-            <div class="flex items-center gap-1.5">${trophySvg('silver')}<span class="font-mono text-xs font-bold">${et.silver ?? '-'}</span></div>
-            <div class="flex items-center gap-1.5">${trophySvg('bronze')}<span class="font-mono text-xs font-bold">${et.bronze ?? '-'}</span></div>
-          </div>
-        </div>
+    <div class="space-y-5">
+      <!-- Separate Ecosystem Tabs: Platinos PS | 100% Switch | 100% PS (Sin Platino) -->
+      <div class="pd-subtabs no-scrollbar">
+        <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'PS')" class="pd-subtab ${activeEco === 'PS' ? 'is-active' : ''}">
+          Platinos PlayStation (${psPlats.length})
+        </button>
+        <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'Switch')" class="pd-subtab ${isSwTab ? '!bg-[#E45C67] !text-white shadow-lg shadow-[#E45C67]/25' : ''}">
+          100% Nintendo Switch (${sw100.length})
+        </button>
+        <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'PS_NOPLAT')" class="pd-subtab ${isNoPlatTab ? '!bg-[#39C98A] !text-[#080D18] shadow-lg shadow-[#39C98A]/25' : ''}">
+          100% PS Sin Platino (${psNoPlat100.length})
+        </button>
       </div>
 
-      ${curator ? `
+      <!-- Trophy Room Header -->
+      <div class="pd-card p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 ${isSwTab ? 'border-[#E45C67]/30' : (isNoPlatTab ? 'border-[#39C98A]/35' : 'border-[#4BA8FF]/25')}">
+        <div class="space-y-1">
+          <span class="text-[10px] font-bold uppercase tracking-[0.2em] ${isSwTab ? 'text-[#E45C67]' : (isNoPlatTab ? 'text-[#39C98A]' : 'text-[#4BA8FF]')}">${isSwTab ? 'Vitrina Nintendo' : (isNoPlatTab ? 'Vitrina PlayStation · Sin Platino' : 'Vitrina PlayStation')}</span>
+          <h1 class="text-2xl md:text-3xl font-extrabold text-[#E8F1FF]">${isSwTab ? 'Completados al 100% · Switch' : (isNoPlatTab ? '100% PlayStation (Sin Platino)' : 'Mis Platinos · Trophy Room')}</h1>
+          <p class="text-xs text-[#8DA4C3]">${isSwTab ? `${sw100.length} juegos completados al 100% en Switch / Switch 2 (numeración independiente)` : (isNoPlatTab ? `${psNoPlat100.length} juegos de PS4/PS5 sin trofeo Platino llevados al 100% (numeración independiente)` : `${psPlats.length} trofeos Platino conseguidos en PS4 y PS5 (numeración independiente)`)}</p>
+        </div>
+
+        ${activeEco === 'PS' ? `
+          <div class="flex flex-wrap items-center gap-4 bg-[#0B1220] border border-white/[0.08] rounded-2xl px-5 py-3.5">
+            <div>
+              <p class="text-[10px] uppercase text-[#8DA4C3]">Nivel PSN</p>
+              <p class="text-xl font-extrabold font-mono text-[#E8F1FF]">${state.psnProfile?.trophyLevel || '-'}</p>
+            </div>
+            <div class="h-8 w-px bg-white/10"></div>
+            <div class="flex items-center gap-4">
+              <div class="flex items-center gap-1.5">${trophySvg('platinum')}<span class="font-mono text-xs font-bold">${et.platinum ?? psPlats.length}</span></div>
+              <div class="flex items-center gap-1.5">${trophySvg('gold')}<span class="font-mono text-xs font-bold">${et.gold ?? '-'}</span></div>
+              <div class="flex items-center gap-1.5">${trophySvg('silver')}<span class="font-mono text-xs font-bold">${et.silver ?? '-'}</span></div>
+              <div class="flex items-center gap-1.5">${trophySvg('bronze')}<span class="font-mono text-xs font-bold">${et.bronze ?? '-'}</span></div>
+            </div>
+          </div>
+        ` : `
+          <div class="flex flex-wrap items-center gap-5 bg-[#0B1220] border ${isSwTab ? 'border-[#E45C67]/25' : 'border-[#39C98A]/25'} rounded-2xl px-5 py-3.5">
+            <div>
+              <p class="text-[10px] uppercase text-[#8DA4C3]">${isSwTab ? '100% Switch' : '100% Sin Plat.'}</p>
+              <p class="text-xl font-extrabold font-mono ${isSwTab ? 'text-[#E45C67]' : 'text-[#39C98A]'}">${ecoConquests.length}</p>
+            </div>
+            <div class="h-8 w-px bg-white/10"></div>
+            <div>
+              <p class="text-[10px] uppercase text-[#8DA4C3]">Horas est.</p>
+              <p class="text-base font-extrabold font-mono text-[#E8F1FF]">${ecoHours.toLocaleString()}h</p>
+            </div>
+            <div class="h-8 w-px bg-white/10"></div>
+            <div>
+              <p class="text-[10px] uppercase text-[#8DA4C3]">Dif. prom.</p>
+              <p class="text-base font-extrabold font-mono text-[#E7B957]">${ecoAvgDiff}/10</p>
+            </div>
+          </div>
+        `}
+      </div>
+
+      ${(curator && activeEco === 'PS') ? `
         <div class="pd-card-elevated p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p class="text-xs font-bold text-[#E7B957]">${esc(curator.archetype || 'Cazador de Platinos')}</p>
@@ -887,17 +952,12 @@ export function renderTrophyRoom() {
       <!-- Controls -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex bg-[#101A2B] p-1 rounded-xl border border-white/[0.08] text-xs">
-          <button type="button" onclick="PlatDex.setTrophyRoomMode('grid')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'grid' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">Vitrina</button>
-          <button type="button" onclick="PlatDex.setTrophyRoomMode('hall')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'hall' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">Trophy Hall 3D</button>
+          <button type="button" onclick="PlatDex.setTrophyRoomMode('grid')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'grid' ? (isSwTab ? 'bg-[#E45C67] text-white' : (isNoPlatTab ? 'bg-[#39C98A] text-[#080D18]' : 'bg-[#0070D1] text-white')) : 'text-[#8DA4C3] hover:text-white'}">Vitrina</button>
+          <button type="button" onclick="PlatDex.setTrophyRoomMode('hall')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'hall' ? (isSwTab ? 'bg-[#E45C67] text-white' : (isNoPlatTab ? 'bg-[#39C98A] text-[#080D18]' : 'bg-[#0070D1] text-white')) : 'text-[#8DA4C3] hover:text-white'}">Trophy Hall 3D</button>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <input type="text" id="trophy-room-search-input" value="${esc(f.search)}" oninput="PlatDex.setTrophyRoomFilter('search', this.value)" placeholder="Buscar conquista..." class="pd-input w-40">
-          <select onchange="PlatDex.setTrophyRoomFilter('eco', this.value)" class="pd-input">
-            <option value="all" ${f.eco === 'all' ? 'selected' : ''}>Todas</option>
-            <option value="PS" ${f.eco === 'PS' ? 'selected' : ''}>Platinos PS</option>
-            <option value="Switch" ${f.eco === 'Switch' ? 'selected' : ''}>Nintendo 100%</option>
-          </select>
+          <input type="text" id="trophy-room-search-input" value="${esc(f.search)}" oninput="PlatDex.setTrophyRoomFilter('search', this.value)" placeholder="Buscar título..." class="pd-input w-44">
           ${years.length ? `
             <select onchange="PlatDex.setTrophyRoomFilter('year', this.value)" class="pd-input">
               <option value="all" ${f.year === 'all' ? 'selected' : ''}>Todos los años</option>
@@ -915,19 +975,25 @@ export function renderTrophyRoom() {
 
       <!-- Content -->
       <div id="trophy-room-content-root">
-        ${renderTrophyRoomBodyHtml(pieces)}
+        ${renderTrophyRoomBodyHtml(pieces, activeEco)}
       </div>
     </div>
   `;
 }
 
-function renderHallCaptionHtml(g) {
+function renderHallCaptionHtml(g, activeEco) {
   if (!g) return '';
+  const isSwTab = activeEco === 'Switch';
+  const isNoPlatTab = activeEco === 'PS_NOPLAT';
+  const subLabel = isSwTab ? '100% Completado' : (isNoPlatTab ? '100% PS (Sin Platino)' : 'Trofeo Platino');
+  const accentCls = isSwTab ? 'text-[#E45C67]' : (isNoPlatTab ? 'text-[#39C98A]' : 'text-[#4BA8FF]');
+  const btnCls = isSwTab ? 'bg-[#E45C67] hover:bg-[#E45C67]/85 text-white' : (isNoPlatTab ? 'bg-[#39C98A] hover:bg-[#39C98A]/85 text-[#080D18]' : 'bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white');
+
   return `
-    <p class="text-[11px] font-bold uppercase tracking-wider text-[#4BA8FF]">${esc(g.platform)} · ${isNintendo(g) ? '100% Completado' : 'Trofeo Platino'}${g._date ? ' · ' + formatShortDate(g._date) : ''}</p>
+    <p class="text-[11px] font-bold uppercase tracking-wider ${accentCls}">${esc(g.platform)} · ${subLabel}${g._date ? ' · ' + formatShortDate(g._date) : ''}</p>
     <h3 class="text-xl font-extrabold text-[#E8F1FF]">${esc(g.title)}</h3>
     <p class="text-xs font-mono text-[#8DA4C3]">Dificultad ${g.difficulty || '-'}/10 · ${g.duration || 0} horas</p>
-    <div class="pt-2"><button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="px-4 py-1.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Abrir ficha del juego</button></div>
+    <div class="pt-2"><button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="px-4 py-1.5 rounded-xl ${btnCls} text-xs font-bold transition">Abrir ficha del juego</button></div>
   `;
 }
 
@@ -951,7 +1017,7 @@ export function onHallScroll() {
     const cnt = document.getElementById('hall-counter');
     if (cnt) cnt.innerText = `#${String(g._num).padStart(2, '0')} / ${String(hallPieces.length).padStart(2, '0')}`;
     const cap = document.getElementById('hall-caption');
-    if (cap) cap.innerHTML = renderHallCaptionHtml(g);
+    if (cap) cap.innerHTML = renderHallCaptionHtml(g, normalizeEcoTab(state.trophyRoomFilter.eco));
   }
 }
 
