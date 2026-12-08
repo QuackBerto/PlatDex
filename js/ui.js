@@ -168,17 +168,21 @@ export function renderSidebar() {
     nav.innerHTML = NAV_GROUPS.map((grp) => `
       <div class="space-y-1">
         <p class="sidebar-group-title px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8DA4C3]/70 mb-1.5">${grp.title}</p>
-        ${grp.items.map((item) => `
-          <button type="button" onclick="PlatDex.navigate('${item.id}')" class="nav-item ${state.currentView === item.id ? 'is-active' : ''}" title="${item.label}">
-            ${navIcon(item.icon)}
-            <span class="sidebar-label truncate">${item.label}</span>
-          </button>
-        `).join('')}
+        ${grp.items.map((item) => {
+          const active = Array.isArray(item.match)
+            ? item.match.includes(state.currentView)
+            : state.currentView === item.id;
+          return `
+            <button type="button" onclick="PlatDex.navigate('${item.id}')" class="nav-item ${active ? 'is-active' : ''}" title="${item.label}">
+              ${navIcon(item.icon)}
+              <span class="sidebar-label truncate">${item.label}</span>
+            </button>
+          `;
+        }).join('')}
       </div>
     `).join('');
   }
 
-  // Update sidebar player widget
   const stats = getPlayerStats();
   const nameEl = document.getElementById('sidebar-player-name');
   const lvlEl = document.getElementById('sidebar-player-lvl');
@@ -197,7 +201,18 @@ export function renderSidebar() {
 }
 
 let toastTimer = null;
-export function notify(msg, tone = 'info') {
+let pendingUndoFn = null;
+
+export function triggerToastUndo() {
+  const fn = pendingUndoFn;
+  pendingUndoFn = null;
+  const el = document.getElementById('toast');
+  if (el) el.classList.add('hidden');
+  clearTimeout(toastTimer);
+  if (typeof fn === 'function') fn();
+}
+
+export function notify(msg, tone = 'info', opts = {}) {
   const el = document.getElementById('toast');
   if (!el) return;
   const tones = {
@@ -205,22 +220,71 @@ export function notify(msg, tone = 'info') {
     success: 'bg-[#102A24] border-[#39C98A]/50 text-[#39C98A]',
     error: 'bg-[#2C1319] border-[#E45C67]/50 text-[#E45C67]'
   };
-  el.className = `fixed bottom-24 lg:bottom-6 right-4 lg:right-6 z-50 px-4 py-3 rounded-xl text-xs font-semibold shadow-2xl border ${tones[tone] || tones.info}`;
-  el.innerText = msg;
+  el.className = `fixed bottom-24 lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 px-4 py-3 rounded-xl text-xs font-semibold shadow-2xl border flex items-center justify-between gap-3 sm:max-w-sm ${tones[tone] || tones.info}`;
+
+  pendingUndoFn = typeof opts.onUndo === 'function' ? opts.onUndo : null;
+  if (pendingUndoFn) {
+    el.innerHTML = `
+      <span class="min-w-0">${esc(msg)}</span>
+      <button type="button" onclick="PlatDex.undoLastToast()" class="shrink-0 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold transition">${esc(opts.undoLabel || 'Deshacer')}</button>
+    `;
+  } else {
+    el.innerHTML = `<span class="min-w-0">${esc(msg)}</span>`;
+  }
+
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), tone === 'error' ? 4500 : 3000);
+  const ms = opts.duration || (pendingUndoFn ? 4500 : (tone === 'error' ? 4500 : 3000));
+  toastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+    pendingUndoFn = null;
+  }, ms);
+}
+
+let pendingConfirmFn = null;
+
+export function runPendingConfirm() {
+  const fn = pendingConfirmFn;
+  pendingConfirmFn = null;
+  closeModal();
+  if (typeof fn === 'function') fn();
 }
 
 export function openModal(html) {
   const root = document.getElementById('modal-root');
   const box = document.getElementById('modal-box');
-  box.innerHTML = html;
+  box.innerHTML = `
+    <div class="sm:hidden flex justify-center pb-3 -mt-1">
+      <div class="w-10 h-1 rounded-full bg-white/20"></div>
+    </div>
+    ${html}
+  `;
   root.classList.remove('hidden');
   root.classList.add('flex');
 }
 
+export function openConfirmSheet({ title = 'Confirmar acción', message = '', confirmLabel = 'Confirmar', tone = 'primary', onConfirm }) {
+  pendingConfirmFn = onConfirm || null;
+  const btnCls = tone === 'danger'
+    ? 'bg-[#E45C67] hover:bg-[#E45C67]/90 text-white'
+    : 'bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white';
+  openModal(`
+    <div class="space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <h3 class="text-base font-bold text-[#E8F1FF]">${esc(title)}</h3>
+        <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3] hover:text-white text-sm">✕</button>
+      </div>
+      ${message ? `<p class="text-xs text-[#8DA4C3] leading-relaxed">${esc(message)}</p>` : ''}
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" onclick="PlatDex.closeModal()" class="py-2.5 rounded-xl bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xs font-bold text-[#E8F1FF] transition">Cancelar</button>
+        <button type="button" onclick="PlatDex.confirmSheetAction()" class="py-2.5 rounded-xl text-xs font-bold transition ${btnCls}">${esc(confirmLabel)}</button>
+      </div>
+    </div>
+  `);
+}
+
 export function closeModal() {
+  pendingConfirmFn = null;
   const root = document.getElementById('modal-root');
   root.classList.add('hidden');
   root.classList.remove('flex');

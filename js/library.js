@@ -2,6 +2,23 @@ import { PLATFORMS, STATUSES } from './config.js';
 import { state, getGameMeta, isNintendo } from './store.js';
 import { esc, posterCard, renderCover, statusBadge, platformBadge } from './ui.js';
 
+export const libraryUI = {
+  filtersExpanded: false
+};
+
+export function countActiveLibraryFilters() {
+  const f = state.libraryFilters;
+  let c = 0;
+  if (f.platform !== 'all') c++;
+  if (f.status !== 'all') c++;
+  if (f.genre !== 'all') c++;
+  if (f.difficulty !== 'all') c++;
+  if (f.duration !== 'all') c++;
+  if (f.progress !== 'all') c++;
+  if (f.sort !== 'default') c++;
+  return c;
+}
+
 export function getFilteredLibraryGames() {
   const f = state.libraryFilters;
   let list = state.games.slice();
@@ -107,15 +124,26 @@ export function updateLibraryResultsOnly() {
 export function renderLibrary() {
   const f = state.libraryFilters;
   const filtered = getFilteredLibraryGames();
+  const activeCount = countActiveLibraryFilters();
 
   const genres = Array.from(new Set(
     state.games.map((g) => getGameMeta(g.id).genre).filter(Boolean)
   )).sort();
 
+  const quickChips = [
+    { label: 'Jugando', active: f.status === 'Jugando', click: "PlatDex.toggleQuickLibFilter('status', 'Jugando')" },
+    { label: 'PS5', active: f.platform === 'PS5', click: "PlatDex.toggleQuickLibFilter('platform', 'PS5')" },
+    { label: 'PS4', active: f.platform === 'PS4', click: "PlatDex.toggleQuickLibFilter('platform', 'PS4')" },
+    { label: 'Nintendo', active: f.platform === 'Nintendo', click: "PlatDex.toggleQuickLibFilter('platform', 'Nintendo')" },
+    { label: 'Cortos ≤15h', active: f.duration === 'short', click: "PlatDex.toggleQuickLibFilter('duration', 'short')" },
+    { label: 'En progreso', active: f.progress === 'inprogress', click: "PlatDex.toggleQuickLibFilter('progress', 'inprogress')" },
+    { label: 'Platinados', active: f.status === 'Platinado', click: "PlatDex.toggleQuickLibFilter('status', 'Platinado')" }
+  ];
+
   return `
-    <div class="space-y-5">
+    <div class="space-y-4">
       <!-- Header -->
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-2xl font-extrabold text-[#E8F1FF] tracking-tight">Mi biblioteca</h1>
           <p id="library-count-text" class="text-xs text-[#8DA4C3] mt-0.5">${filtered.length} videojuegos mostrados de ${state.games.length} registrados</p>
@@ -129,61 +157,76 @@ export function renderLibrary() {
         </div>
       </div>
 
-      <!-- Filters Bar (zero-flicker search on PC & iPhone) -->
-      <div class="pd-card p-4 space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-          <div class="relative lg:col-span-2">
+      <!-- Compact Search + Quick Chips + Collapsible Advanced Filters -->
+      <div class="pd-card p-3.5 sm:p-4 space-y-3">
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1">
             <input type="text" id="library-search-input" value="${esc(f.search)}" oninput="PlatDex.setLibFilter('search', this.value)" placeholder="Filtrar por nombre..." class="pd-input w-full pr-8">
             <button type="button" id="library-search-clear" onclick="PlatDex.clearLibrarySearch()" class="${f.search ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#8DA4C3] hover:text-white">✕</button>
           </div>
-          <select onchange="PlatDex.setLibFilter('platform', this.value)" class="pd-input">
-            <option value="all" ${f.platform === 'all' ? 'selected' : ''}>Todas las plataformas</option>
-            <option value="PS" ${f.platform === 'PS' ? 'selected' : ''}>Todo PlayStation</option>
-            <option value="Nintendo" ${f.platform === 'Nintendo' ? 'selected' : ''}>Todo Nintendo</option>
-            ${PLATFORMS.map((p) => `<option value="${p}" ${f.platform === p ? 'selected' : ''}>${p}</option>`).join('')}
-          </select>
-          <select onchange="PlatDex.setLibFilter('status', this.value)" class="pd-input">
-            <option value="all" ${f.status === 'all' ? 'selected' : ''}>Todos los estados</option>
-            ${STATUSES.map((s) => `<option value="${s}" ${f.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select>
-          <select onchange="PlatDex.setLibFilter('duration', this.value)" class="pd-input">
-            <option value="all" ${f.duration === 'all' ? 'selected' : ''}>Cualquier duración</option>
-            <option value="short" ${f.duration === 'short' ? 'selected' : ''}>Cortos (≤ 15h)</option>
-            <option value="medium" ${f.duration === 'medium' ? 'selected' : ''}>Medios (16–40h)</option>
-            <option value="long" ${f.duration === 'long' ? 'selected' : ''}>Largos (&gt; 40h)</option>
-          </select>
-          <select onchange="PlatDex.setLibFilter('sort', this.value)" class="pd-input">
-            <option value="default" ${f.sort === 'default' ? 'selected' : ''}>Orden original</option>
-            <option value="alpha" ${f.sort === 'alpha' ? 'selected' : ''}>Nombre (A–Z)</option>
-            <option value="progress" ${f.sort === 'progress' ? 'selected' : ''}>Mayor progreso</option>
-            <option value="duration_asc" ${f.sort === 'duration_asc' ? 'selected' : ''}>Más cortos</option>
-            <option value="duration_desc" ${f.sort === 'duration_desc' ? 'selected' : ''}>Más largos</option>
-            <option value="difficulty" ${f.sort === 'difficulty' ? 'selected' : ''}>Mayor dificultad</option>
-            <option value="hours" ${f.sort === 'hours' ? 'selected' : ''}>Horas jugadas</option>
-          </select>
+          <button type="button" onclick="PlatDex.toggleLibraryFiltersPanel()" class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition ${libraryUI.filtersExpanded || activeCount > 0 ? 'bg-[#0070D1]/20 border-[#4BA8FF]/45 text-[#4BA8FF]' : 'bg-[#101A2B] border-white/[0.08] text-[#E8F1FF] hover:bg-[#1E3049]'}">
+            <span>Filtros</span>
+            ${activeCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-[#0070D1] text-white font-mono text-[10px] leading-none">${activeCount}</span>` : ''}
+            <span class="text-[10px]">${libraryUI.filtersExpanded ? '▲' : '▼'}</span>
+          </button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <select onchange="PlatDex.setLibFilter('difficulty', this.value)" class="pd-input text-xs py-1.5">
-            <option value="all" ${f.difficulty === 'all' ? 'selected' : ''}>Dificultad: Todas</option>
-            <option value="easy" ${f.difficulty === 'easy' ? 'selected' : ''}>Fácil (1–3)</option>
-            <option value="medium" ${f.difficulty === 'medium' ? 'selected' : ''}>Media (4–6)</option>
-            <option value="hard" ${f.difficulty === 'hard' ? 'selected' : ''}>Difícil (7–10)</option>
-          </select>
-          <select onchange="PlatDex.setLibFilter('progress', this.value)" class="pd-input text-xs py-1.5">
-            <option value="all" ${f.progress === 'all' ? 'selected' : ''}>Progreso: Todos</option>
-            <option value="unstarted" ${f.progress === 'unstarted' ? 'selected' : ''}>Sin empezar (0%)</option>
-            <option value="inprogress" ${f.progress === 'inprogress' ? 'selected' : ''}>En progreso (1–99%)</option>
-            <option value="done" ${f.progress === 'done' ? 'selected' : ''}>Completos (100%)</option>
-          </select>
-          ${genres.length ? `
-            <select onchange="PlatDex.setLibFilter('genre', this.value)" class="pd-input text-xs py-1.5">
-              <option value="all" ${f.genre === 'all' ? 'selected' : ''}>Género: Todos</option>
-              ${genres.map((gn) => `<option value="${esc(gn)}" ${f.genre === gn ? 'selected' : ''}>${esc(gn)}</option>`).join('')}
-            </select>
-          ` : ''}
-          <button type="button" onclick="PlatDex.resetLibFilters()" class="ml-auto text-xs font-semibold text-[#8DA4C3] hover:text-white px-2.5 py-1">Limpiar filtros</button>
+        <!-- 1-Tap Quick Chips -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          ${quickChips.map((ch) => `
+            <button type="button" onclick="${ch.click}" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${ch.active ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#101A2B] border-white/[0.08] text-[#8DA4C3] hover:text-white'}">${ch.label}</button>
+          `).join('')}
+          ${activeCount > 0 ? `<button type="button" onclick="PlatDex.resetLibFilters()" class="shrink-0 px-2.5 py-1.5 text-[11px] font-semibold text-[#E45C67] hover:underline ml-auto">Limpiar</button>` : ''}
         </div>
+
+        <!-- Collapsible Advanced Selects -->
+        ${libraryUI.filtersExpanded ? `
+          <div class="pt-2.5 border-t border-white/[0.06] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 animate-fade">
+            <select onchange="PlatDex.setLibFilter('platform', this.value)" class="pd-input">
+              <option value="all" ${f.platform === 'all' ? 'selected' : ''}>Plataforma: Todas</option>
+              <option value="PS" ${f.platform === 'PS' ? 'selected' : ''}>Todo PlayStation</option>
+              <option value="Nintendo" ${f.platform === 'Nintendo' ? 'selected' : ''}>Todo Nintendo</option>
+              ${PLATFORMS.map((p) => `<option value="${p}" ${f.platform === p ? 'selected' : ''}>${p}</option>`).join('')}
+            </select>
+            <select onchange="PlatDex.setLibFilter('status', this.value)" class="pd-input">
+              <option value="all" ${f.status === 'all' ? 'selected' : ''}>Estado: Todos</option>
+              ${STATUSES.map((s) => `<option value="${s}" ${f.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+            <select onchange="PlatDex.setLibFilter('duration', this.value)" class="pd-input">
+              <option value="all" ${f.duration === 'all' ? 'selected' : ''}>Duración: Cualquiera</option>
+              <option value="short" ${f.duration === 'short' ? 'selected' : ''}>Cortos (≤ 15h)</option>
+              <option value="medium" ${f.duration === 'medium' ? 'selected' : ''}>Medios (16–40h)</option>
+              <option value="long" ${f.duration === 'long' ? 'selected' : ''}>Largos (&gt; 40h)</option>
+            </select>
+            <select onchange="PlatDex.setLibFilter('difficulty', this.value)" class="pd-input">
+              <option value="all" ${f.difficulty === 'all' ? 'selected' : ''}>Dificultad: Todas</option>
+              <option value="easy" ${f.difficulty === 'easy' ? 'selected' : ''}>Fácil (1–3)</option>
+              <option value="medium" ${f.difficulty === 'medium' ? 'selected' : ''}>Media (4–6)</option>
+              <option value="hard" ${f.difficulty === 'hard' ? 'selected' : ''}>Difícil (7–10)</option>
+            </select>
+            <select onchange="PlatDex.setLibFilter('progress', this.value)" class="pd-input">
+              <option value="all" ${f.progress === 'all' ? 'selected' : ''}>Progreso: Todos</option>
+              <option value="unstarted" ${f.progress === 'unstarted' ? 'selected' : ''}>Sin empezar (0%)</option>
+              <option value="inprogress" ${f.progress === 'inprogress' ? 'selected' : ''}>En progreso (1–99%)</option>
+              <option value="done" ${f.progress === 'done' ? 'selected' : ''}>Completos (100%)</option>
+            </select>
+            ${genres.length ? `
+              <select onchange="PlatDex.setLibFilter('genre', this.value)" class="pd-input">
+                <option value="all" ${f.genre === 'all' ? 'selected' : ''}>Género: Todos</option>
+                ${genres.map((gn) => `<option value="${esc(gn)}" ${f.genre === gn ? 'selected' : ''}>${esc(gn)}</option>`).join('')}
+              </select>
+            ` : ''}
+            <select onchange="PlatDex.setLibFilter('sort', this.value)" class="pd-input">
+              <option value="default" ${f.sort === 'default' ? 'selected' : ''}>Orden: Original</option>
+              <option value="alpha" ${f.sort === 'alpha' ? 'selected' : ''}>Nombre (A–Z)</option>
+              <option value="progress" ${f.sort === 'progress' ? 'selected' : ''}>Mayor progreso</option>
+              <option value="duration_asc" ${f.sort === 'duration_asc' ? 'selected' : ''}>Más cortos</option>
+              <option value="duration_desc" ${f.sort === 'duration_desc' ? 'selected' : ''}>Más largos</option>
+              <option value="difficulty" ${f.sort === 'difficulty' ? 'selected' : ''}>Mayor dificultad</option>
+              <option value="hours" ${f.sort === 'hours' ? 'selected' : ''}>Horas jugadas</option>
+            </select>
+          </div>
+        ` : ''}
       </div>
 
       <!-- Games Output (partial update target) -->

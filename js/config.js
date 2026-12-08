@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.3';
+export const APP_VERSION = '2.4';
 
 export const API_URL = 'https://script.google.com/macros/s/AKfycbzBXQnyg0p0FShNtsG9YUWHNWI8SfVuLbypxJO_yxUcZw6ELPL-cD0R2brV5zGUYFqw0Q/exec';
 
@@ -36,40 +36,30 @@ export const CHECKLIST_CATEGORIES = [
   'General'
 ];
 
+// Navegación simplificada (9 secciones agrupando vistas hermanas con pestañas internas)
 export const NAV_GROUPS = [
   {
     title: 'Principal',
     items: [
-      { id: 'dashboard', label: 'Inicio', icon: 'home' },
-      { id: 'library', label: 'Mi biblioteca', icon: 'grid' },
-      { id: 'backlog', label: 'Backlog', icon: 'layers' },
-      { id: 'trophy-room', label: 'Mis trofeos', icon: 'trophy' },
-      { id: 'goals', label: 'Objetivos', icon: 'target' }
+      { id: 'dashboard', label: 'Inicio', icon: 'home', match: ['dashboard'] },
+      { id: 'library', label: 'Mi biblioteca', icon: 'grid', match: ['library', 'game-detail'] },
+      { id: 'backlog', label: 'Backlog y Plan', icon: 'layers', match: ['backlog', 'planner', 'goals'] },
+      { id: 'trophy-room', label: 'Mis trofeos', icon: 'trophy', match: ['trophy-room'] }
     ]
   },
   {
     title: 'Colección',
     items: [
-      { id: 'wishlist', label: 'Wishlist', icon: 'heart' },
-      { id: 'physical', label: 'Colección física', icon: 'disc' },
-      { id: 'journal', label: 'Gaming Journal', icon: 'book' },
-      { id: 'collections', label: 'Colecciones y Sagas', icon: 'folder' }
+      { id: 'collections', label: 'Mi colección', icon: 'folder', match: ['collections', 'wishlist', 'physical'] },
+      { id: 'journal', label: 'Gaming Journal', icon: 'book', match: ['journal'] }
     ]
   },
   {
-    title: 'Estadísticas',
+    title: 'Análisis y Herramientas',
     items: [
-      { id: 'stats', label: 'Estadísticas', icon: 'chart' },
-      { id: 'rankings', label: 'Rankings', icon: 'award' },
-      { id: 'wrapped', label: 'Gaming Wrapped', icon: 'sparkles' }
-    ]
-  },
-  {
-    title: 'Herramientas',
-    items: [
-      { id: 'ai', label: 'Copiloto IA', icon: 'cpu' },
-      { id: 'planner', label: 'Planificador', icon: 'compass' },
-      { id: 'settings', label: 'Configuración', icon: 'settings' }
+      { id: 'stats', label: 'Estadísticas', icon: 'chart', match: ['stats', 'rankings', 'wrapped'] },
+      { id: 'ai', label: 'Copiloto IA', icon: 'cpu', match: ['ai'] },
+      { id: 'settings', label: 'Configuración', icon: 'settings', match: ['settings'] }
     ]
   }
 ];

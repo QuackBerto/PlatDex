@@ -17,6 +17,53 @@ function safeExternalUrl(url) {
   return /^https?:\/\//i.test(s) ? s : '';
 }
 
+function getGameAccent(g) {
+  const isConquered = g && (g.status === 'Platinado' || g.status === '100% Completado');
+  if (isConquered) {
+    return {
+      border: 'border-[#E7B957]/40',
+      glow: 'radial-gradient(ellipse 80% 55% at 20% 0%, rgba(231,185,87,0.20), transparent 70%)',
+      tabBorder: 'border-[#E7B957]',
+      accentText: 'text-[#E7B957]'
+    };
+  }
+  if (isNintendo(g)) {
+    return {
+      border: 'border-[#E45C67]/35',
+      glow: 'radial-gradient(ellipse 80% 55% at 20% 0%, rgba(228,92,103,0.20), transparent 70%)',
+      tabBorder: 'border-[#E45C67]',
+      accentText: 'text-[#E45C67]'
+    };
+  }
+  return {
+    border: 'border-[#4BA8FF]/25',
+    glow: 'radial-gradient(ellipse 80% 55% at 20% 0%, rgba(0,112,209,0.24), transparent 70%)',
+    tabBorder: 'border-[#4BA8FF]',
+    accentText: 'text-[#4BA8FF]'
+  };
+}
+
+function getNormalizedChecklist(gameId) {
+  const raw = Array.isArray(state.checklistsByGame[String(gameId)]) ? state.checklistsByGame[String(gameId)] : [];
+  return raw.map((it) => {
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const current = Math.max(0, Math.min(target, it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0)));
+    return { ...it, category: it.category || 'General', targetCount: target, currentCount: current, done: current >= target };
+  });
+}
+
+export function computeChecklistSummary(gameId) {
+  const items = getNormalizedChecklist(gameId);
+  const doneCnt = items.filter((i) => i.done).length;
+  const pct = items.length
+    ? Math.round((items.reduce((acc, it) => acc + (it.currentCount / it.targetCount), 0) / items.length) * 100)
+    : 0;
+  const collectiblesItems = items.filter((it) => it.targetCount > 1);
+  const totalCollCurrent = collectiblesItems.reduce((s, it) => s + it.currentCount, 0);
+  const totalCollTarget = collectiblesItems.reduce((s, it) => s + it.targetCount, 0);
+  return { items, doneCnt, total: items.length, pct, collectiblesItems, totalCollCurrent, totalCollTarget };
+}
+
 function renderSourcesBar(sources, grounded, generatedAt) {
   const valid = (Array.isArray(sources) ? sources : []).filter((s) => safeExternalUrl(s && s.url));
   if (!valid.length && !generatedAt) return '';
@@ -63,7 +110,7 @@ export function evaluatePlatinum(g) {
   return { label: 'Poco recomendable', tone: 'text-[#E45C67] bg-[#E45C67]/15 border-[#E45C67]/35', reasons };
 }
 
-function renderSessionTimerBar(g) {
+function renderSessionTimerCard(g, compact = false) {
   const sess = state.activeSession;
   const isThisGame = Boolean(sess && String(sess.gameId) === String(g.id));
   const isOtherGame = Boolean(sess && String(sess.gameId) !== String(g.id));
@@ -71,123 +118,199 @@ function renderSessionTimerBar(g) {
   if (isThisGame) {
     const elapsed = formatDurationClock(getSessionElapsedMs(sess));
     return `
-      <div class="rounded-xl bg-[#0B1220] border ${sess.running ? 'border-[#39C98A]/45' : 'border-[#E7B957]/40'} px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex items-center gap-2.5">
-          <span class="w-2.5 h-2.5 rounded-full shrink-0 ${sess.running ? 'bg-[#39C98A] animate-pulse' : 'bg-[#E7B957]'}"></span>
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider ${sess.running ? 'text-[#39C98A]' : 'text-[#E7B957]'}">${sess.running ? 'Cronómetro activo' : 'Sesión en pausa'}</p>
-            <p data-session-clock class="font-mono text-base font-extrabold text-[#E8F1FF] leading-tight">${elapsed}</p>
+      <div class="rounded-xl bg-[#0B1220] border ${sess.running ? 'border-[#39C98A]/45' : 'border-[#E7B957]/40'} p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${sess.running ? 'bg-[#39C98A] animate-pulse' : 'bg-[#E7B957]'}"></span>
+            <span class="text-[10px] font-bold uppercase tracking-wider ${sess.running ? 'text-[#39C98A]' : 'text-[#E7B957]'}">${sess.running ? 'Sesión activa' : 'En pausa'}</span>
           </div>
+          <span data-session-clock class="font-mono text-base font-extrabold text-[#E8F1FF]">${elapsed}</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" onclick="PlatDex.toggleSessionTimer()" class="px-3 py-1.5 rounded-lg bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xs font-bold text-[#E8F1FF] transition">
+          <button type="button" onclick="PlatDex.toggleSessionTimer()" class="flex-1 py-2 px-2.5 rounded-lg bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xs font-bold text-[#E8F1FF] transition">
             ${sess.running ? '⏸ Pausar' : '▶ Reanudar'}
           </button>
-          <button type="button" onclick="PlatDex.openFinishSessionModal()" class="px-3 py-1.5 rounded-lg bg-[#39C98A] hover:bg-[#39C98A]/85 text-[#080D18] text-xs font-extrabold transition">
-            ✓ Terminar y guardar
+          <button type="button" onclick="PlatDex.openFinishSessionModal()" class="flex-1 py-2 px-2.5 rounded-lg bg-[#39C98A] hover:bg-[#39C98A]/85 text-[#080D18] text-xs font-extrabold transition">
+            ✓ Guardar
           </button>
-          <button type="button" onclick="PlatDex.discardSessionTimer()" class="px-2.5 py-1.5 rounded-lg bg-[#E45C67]/15 hover:bg-[#E45C67]/25 border border-[#E45C67]/30 text-[#E45C67] text-xs font-bold transition" title="Descartar sesión">✕</button>
+          <button type="button" onclick="PlatDex.discardSessionTimer()" class="w-9 h-9 rounded-lg bg-[#E45C67]/15 hover:bg-[#E45C67]/25 border border-[#E45C67]/30 text-[#E45C67] text-xs font-bold transition flex items-center justify-center" title="Descartar sesión">✕</button>
         </div>
       </div>
     `;
   }
 
   return `
-    <div class="rounded-xl bg-[#0B1220]/70 border border-white/[0.06] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
-      <div class="text-[11px] text-[#8DA4C3]">
+    <div class="rounded-xl bg-[#0B1220]/80 border border-white/[0.07] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="text-[11px] text-[#8DA4C3] min-w-0">
         ${isOtherGame
-          ? `Sesión activa en <button type="button" onclick="PlatDex.openGame('${esc(sess.gameId)}', 'trophies')" class="text-[#4BA8FF] font-semibold hover:underline">${esc(sess.gameTitle)}</button> (<span data-session-clock class="font-mono text-[#E8F1FF]">${formatDurationClock(getSessionElapsedMs(sess))}</span>)`
-          : 'Cronometra tu sesión de juego y guárdala directo en tu Gaming Journal.'}
+          ? `Sesión en <button type="button" onclick="PlatDex.openGame('${esc(sess.gameId)}', 'trophies')" class="text-[#4BA8FF] font-semibold hover:underline">${esc(sess.gameTitle)}</button> (<span data-session-clock class="font-mono text-[#E8F1FF]">${formatDurationClock(getSessionElapsedMs(sess))}</span>)`
+          : (compact ? 'Cronómetro de sesión' : 'Cronometra tu sesión y guárdala en tu Diario.')}
       </div>
-      <button type="button" onclick="PlatDex.startSessionTimer('${esc(g.id)}')" class="px-3 py-1.5 rounded-lg bg-[#17263C] hover:bg-[#0070D1] border border-[#4BA8FF]/30 text-[#4BA8FF] hover:text-white text-xs font-bold transition">
+      <button type="button" onclick="PlatDex.startSessionTimer('${esc(g.id)}')" class="shrink-0 px-3 py-1.5 rounded-lg bg-[#17263C] hover:bg-[#0070D1] border border-[#4BA8FF]/30 text-[#4BA8FF] hover:text-white text-xs font-bold transition">
         ⏱ Iniciar sesión
       </button>
     </div>
   `;
 }
 
-function renderActivePlatinumHud(g) {
+// Desktop Split View Right Companion Rail (xl+ screens: always shows Timer + Next Phase + Checklist Counters)
+function renderDesktopCompanionRail(g) {
   const key = String(g.id);
-  const isSw = isNintendo(g);
-  const trophies = state.trophiesByGame[key] || [];
-  const tStats = computeTrophyStats(trophies);
-  const missablePending = trophies.filter((t) => t.missable && !t.earned).length;
-
-  const rawChecklist = Array.isArray(state.checklistsByGame[key]) ? state.checklistsByGame[key] : [];
-  const chkDone = rawChecklist.filter((it) => {
-    const target = Math.max(1, Number(it.targetCount) || 1);
-    const cur = it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0);
-    return cur >= target;
-  }).length;
-  const chkPct = rawChecklist.length
-    ? Math.round((rawChecklist.reduce((acc, it) => {
-        const target = Math.max(1, Number(it.targetCount) || 1);
-        const cur = Math.max(0, Math.min(target, it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0)));
-        return acc + (cur / target);
-      }, 0) / rawChecklist.length) * 100)
-    : 0;
-
+  const chk = computeChecklistSummary(key);
   const guide = getGameGuide(key);
   const steps = (guide && Array.isArray(guide.roadmap)) ? guide.roadmap : [];
   const roadmapState = state.roadmapsByGame[key] || {};
-  const stepsDone = steps.filter((st) => Boolean(roadmapState[st.id])).length;
   const nextStep = steps.find((st) => !roadmapState[st.id]) || null;
   const isLoadingGuide = guideUIState.loadingGuideGameId === key;
 
   return `
-    <div class="pd-card p-4 border-[#4BA8FF]/20 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full ${g.status === 'Jugando' ? 'bg-[#39C98A] animate-pulse' : 'bg-[#4BA8FF]'}"></span>
-          <span class="text-[11px] font-bold uppercase tracking-wider text-[#E8F1FF]">${isSw ? 'Modo 100% Activo' : 'Modo Platino Activo'}</span>
-          ${missablePending > 0 ? `<span class="px-2 py-0.5 rounded-full bg-[#E7B957]/15 border border-[#E7B957]/35 text-[#E7B957] text-[10px] font-bold">${missablePending} perdible${missablePending > 1 ? 's' : ''} pendiente${missablePending > 1 ? 's' : ''}</span>` : ''}
+    <aside class="hidden xl:block xl:col-span-4 space-y-4 sticky top-20 self-start max-h-[calc(100dvh-6rem)] overflow-y-auto no-scrollbar pb-4">
+      <!-- Live Timer -->
+      <div class="pd-card p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Compañero en vivo</span>
+          <span data-game-progress-text class="text-[11px] font-mono font-bold text-[#E8F1FF]">${g.progress || 0}%</span>
         </div>
-        ${!guide ? `
-          <button type="button" ${isLoadingGuide ? 'disabled' : ''} onclick="PlatDex.setGameTab('guide');PlatDex.generateFullGuide('${esc(g.id)}', false);" class="px-3 py-1.5 rounded-lg bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-[11px] font-bold transition">
+        ${renderSessionTimerCard(g, true)}
+      </div>
+
+      <!-- Current Roadmap Phase -->
+      <div class="pd-card p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#8DA4C3]">Fase actual</span>
+          ${steps.length ? `<button type="button" onclick="PlatDex.setGameTab('guide')" class="text-[10px] font-bold text-[#4BA8FF] hover:underline">Ver ruta &rarr;</button>` : ''}
+        </div>
+        ${nextStep ? `
+          <div class="space-y-1.5">
+            <p class="text-xs font-bold text-[#E8F1FF]">${esc(nextStep.phase || 'Paso')} · ${esc(nextStep.title)}</p>
+            ${nextStep.warning ? `<p class="text-[11px] text-[#E7B957] bg-[#E7B957]/10 border border-[#E7B957]/25 rounded-lg px-2.5 py-1.5">${esc(nextStep.warning)}</p>` : ''}
+            ${Array.isArray(nextStep.keyTasks) && nextStep.keyTasks.length ? `
+              <div class="space-y-1 pt-0.5">
+                ${nextStep.keyTasks.slice(0, 3).map((tk, tIdx) => {
+                  const tkKey = `${nextStep.id}_t_${tIdx}`;
+                  const tkDone = Boolean(roadmapState[tkKey]);
+                  return `
+                    <label class="flex items-start gap-2 text-[11px] cursor-pointer">
+                      <input type="checkbox" ${tkDone ? 'checked' : ''} onchange="PlatDex.toggleRoadmapSubtask('${esc(g.id)}', '${esc(nextStep.id)}', ${tIdx})" class="mt-0.5 w-3.5 h-3.5 accent-[#4BA8FF] shrink-0">
+                      <span class="${tkDone ? 'line-through text-[#8DA4C3]/65' : 'text-[#E8F1FF]/85'}">${esc(tk)}</span>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+        ` : steps.length ? `
+          <p class="text-xs font-bold text-[#39C98A]">✓ Todas las fases de la ruta completadas</p>
+        ` : `
+          <button type="button" ${isLoadingGuide ? 'disabled' : ''} onclick="PlatDex.generateFullGuide('${esc(g.id)}', false)" class="w-full py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">
             ${isLoadingGuide ? 'Armando guía IA...' : '⚡ Armar Guía + Checklist IA'}
           </button>
-        ` : nextStep ? `
-          <button type="button" onclick="PlatDex.setGameTab('guide')" class="text-[11px] text-[#4BA8FF] hover:underline truncate max-w-xs sm:max-w-md text-left">
-            Siguiente fase: <b class="text-[#E8F1FF]">${esc(nextStep.phase || 'Paso')} · ${esc(nextStep.title)}</b> &rarr;
-          </button>
-        ` : `<span class="text-[11px] font-bold text-[#39C98A]">✓ Todas las fases de la ruta completadas</span>`}
+        `}
       </div>
 
-      ${renderSessionTimerBar(g)}
-
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <button type="button" onclick="PlatDex.setGameTab('trophies')" class="rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] p-3 text-left transition">
-          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8DA4C3]">
-            <span>${isSw ? 'Hitos 100%' : 'Trofeos base'}</span>
-            <span class="font-mono font-bold ${tStats.pct >= 100 && tStats.total > 0 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${tStats.total ? `${tStats.earned}/${tStats.total} (${tStats.pct}%)` : 'Sin cargar'}</span>
+      <!-- Compact Checklist & Counters Rail -->
+      <div class="pd-card p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#8DA4C3]">Checklist y contadores</span>
+            <p data-chk-summary-text class="text-[11px] font-mono text-[#4BA8FF]">${chk.total ? `${chk.doneCnt}/${chk.total} listos (${chk.pct}%)` : 'Sin tareas aún'}</p>
           </div>
-          <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div class="bar-fill h-full ${tStats.pct >= 100 && tStats.total > 0 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${tStats.pct}%"></div>
+          <button type="button" onclick="PlatDex.setGameTab('checklist')" class="text-[10px] font-bold text-[#4BA8FF] hover:underline">Abrir todo</button>
+        </div>
+        ${chk.total ? `
+          <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div data-chk-summary-bar class="bar-fill h-full ${chk.pct >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${chk.pct}%"></div>
           </div>
-        </button>
-
-        <button type="button" onclick="PlatDex.setGameTab('checklist')" class="rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] p-3 text-left transition">
-          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8DA4C3]">
-            <span>Checklist / Coleccionables</span>
-            <span class="font-mono font-bold ${chkPct >= 100 && rawChecklist.length > 0 ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${rawChecklist.length ? `${chkDone}/${rawChecklist.length} (${chkPct}%)` : 'Sin generar'}</span>
+          <div class="space-y-1.5 max-h-[360px] overflow-y-auto pr-0.5 no-scrollbar">
+            ${chk.items.slice(0, 14).map((it) => renderRailChecklistRow(g.id, it)).join('')}
           </div>
-          <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div class="bar-fill h-full bg-[#39C98A]" style="width:${chkPct}%"></div>
-          </div>
-        </button>
-
-        <button type="button" onclick="PlatDex.setGameTab('guide')" class="rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] p-3 text-left transition">
-          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#8DA4C3]">
-            <span>Ruta paso a paso</span>
-            <span class="font-mono font-bold ${steps.length && stepsDone === steps.length ? 'text-[#39C98A]' : 'text-[#4BA8FF]'}">${steps.length ? `${stepsDone}/${steps.length} fases` : 'Sin generar'}</span>
-          </div>
-          <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div class="bar-fill h-full ${steps.length && stepsDone === steps.length ? 'bg-[#39C98A]' : 'bg-[#0070D1]'}" style="width:${steps.length ? Math.round((stepsDone / steps.length) * 100) : 0}%"></div>
-          </div>
-        </button>
+        ` : `
+          <p class="text-[11px] text-[#8DA4C3]">Genera el checklist real o manda trofeos aquí con "+ Al Checklist".</p>
+        `}
       </div>
+    </aside>
+  `;
+}
+
+function renderRailChecklistRow(gameId, it) {
+  const hasCounter = it.targetCount > 1;
+  return `
+    <div data-chk-row="${esc(it.id)}" data-rail="1" class="p-2 rounded-lg border transition flex items-center justify-between gap-2 ${it.done ? 'bg-[#39C98A]/[0.08] border-[#39C98A]/30 opacity-65' : 'bg-[#101A2B] border-white/[0.06]'}">
+      <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+        <input type="checkbox" data-chk-cb ${it.done ? 'checked' : ''} onchange="PlatDex.toggleChecklistItem('${esc(gameId)}', '${esc(it.id)}')" class="w-4 h-4 accent-[#39C98A] shrink-0 cursor-pointer">
+        <span data-chk-title class="text-[11px] truncate ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-medium'}" title="${esc(it.text)}">${esc(it.text)}</span>
+      </label>
+      ${hasCounter ? `
+        <div class="inline-flex items-center rounded-md bg-[#080D18] border border-white/10 shrink-0 overflow-hidden">
+          <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', -1)" class="w-7 h-7 flex items-center justify-center text-xs font-bold text-[#8DA4C3] hover:text-white hover:bg-[#1E3049]">&minus;</button>
+          <button type="button" data-chk-count onclick="PlatDex.openCounterSheet('${esc(gameId)}', '${esc(it.id)}')" class="px-1.5 h-7 font-mono text-[10px] font-bold ${it.done ? 'text-[#39C98A]' : 'text-[#4BA8FF]'} hover:bg-[#17263C]">${it.currentCount}/${it.targetCount}</button>
+          <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', 1)" class="w-7 h-7 flex items-center justify-center text-xs font-bold text-[#E8F1FF] hover:text-[#080D18] hover:bg-[#4BA8FF]">+</button>
+        </div>
+      ` : ''}
     </div>
   `;
+}
+
+// Surgical DOM Updater for Checklist Items (updates main list + Split View rail + summary bars with ZERO scroll jump)
+export function updateChecklistItemDom(gameId, itemId) {
+  const key = String(gameId);
+  const chk = computeChecklistSummary(key);
+  const it = chk.items.find((x) => String(x.id) === String(itemId));
+  if (!it) return false;
+
+  const hasCounter = it.targetCount > 1;
+  const itemPct = hasCounter ? Math.round((it.currentCount / it.targetCount) * 100) : (it.done ? 100 : 0);
+
+  document.querySelectorAll(`[data-chk-row="${CSS.escape(String(itemId))}"]`).forEach((row) => {
+    const isRail = row.getAttribute('data-rail') === '1';
+    if (isRail) {
+      row.className = `p-2 rounded-lg border transition flex items-center justify-between gap-2 ${it.done ? 'bg-[#39C98A]/[0.08] border-[#39C98A]/30 opacity-65' : 'bg-[#101A2B] border-white/[0.06]'}`;
+    } else {
+      row.className = `p-3 rounded-xl border transition ${it.done ? 'bg-[#39C98A]/[0.09] border-[#39C98A]/30 opacity-75' : 'bg-[#101A2B] border-white/[0.06] hover:border-white/[0.12]'}`;
+    }
+    const cb = row.querySelector('[data-chk-cb]');
+    if (cb) cb.checked = Boolean(it.done);
+
+    const titleEl = row.querySelector('[data-chk-title]');
+    if (titleEl) {
+      if (isRail) {
+        titleEl.className = `text-[11px] truncate ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-medium'}`;
+      } else {
+        titleEl.className = `text-xs sm:text-sm ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-semibold'}`;
+      }
+    }
+
+    const cntEl = row.querySelector('[data-chk-count]');
+    if (cntEl) {
+      cntEl.textContent = isRail ? `${it.currentCount}/${it.targetCount}` : `${it.currentCount} / ${it.targetCount}`;
+      cntEl.className = isRail
+        ? `px-1.5 h-7 font-mono text-[10px] font-bold ${it.done ? 'text-[#39C98A]' : 'text-[#4BA8FF]'} hover:bg-[#17263C]`
+        : `px-3 h-10 font-mono text-xs font-bold ${it.done ? 'text-[#39C98A]' : 'text-[#4BA8FF]'} hover:bg-[#17263C] transition`;
+    }
+
+    const barEl = row.querySelector('[data-chk-bar]');
+    if (barEl) {
+      barEl.style.width = `${itemPct}%`;
+      barEl.className = `bar-fill h-full ${it.done ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}`;
+    }
+  });
+
+  // Update summary counters & bars everywhere
+  document.querySelectorAll('[data-chk-summary-text]').forEach((el) => {
+    const mode = el.getAttribute('data-chk-mode') || 'short';
+    if (mode === 'full') {
+      el.textContent = `${chk.doneCnt} de ${chk.total} objetivos listos · ${chk.pct}% progreso${chk.totalCollTarget > 0 ? ` · Coleccionables: ${chk.totalCollCurrent}/${chk.totalCollTarget}` : ''}`;
+    } else if (mode === 'pill') {
+      el.textContent = `${chk.doneCnt}/${chk.total}`;
+    } else {
+      el.textContent = `${chk.doneCnt}/${chk.total} listos (${chk.pct}%)`;
+    }
+  });
+  document.querySelectorAll('[data-chk-summary-bar]').forEach((el) => {
+    el.style.width = `${chk.pct}%`;
+    el.className = `bar-fill h-full ${chk.pct >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}`;
+  });
+  return true;
 }
 
 export function renderGameDetail() {
@@ -199,26 +322,41 @@ export function renderGameDetail() {
     </div>`;
   }
 
+  const key = String(g.id);
   const m = getGameMeta(g.id);
   const coverUrl = cleanCoverUrl(g);
   const tab = state.activeGameTab || 'summary';
   const isSw = isNintendo(g);
+  const accent = getGameAccent(g);
+
+  const trophies = state.trophiesByGame[key] || [];
+  const tStats = computeTrophyStats(trophies);
+  const missablePending = trophies.filter((t) => t.missable && !t.earned).length;
+  const chk = computeChecklistSummary(key);
+  const guide = getGameGuide(key);
+  const steps = (guide && Array.isArray(guide.roadmap)) ? guide.roadmap : [];
+  const roadmapState = state.roadmapsByGame[key] || {};
+  const stepsDone = steps.filter((st) => Boolean(roadmapState[st.id])).length;
+  const sess = state.activeSession && String(state.activeSession.gameId) === key ? state.activeSession : null;
 
   const tabs = [
-    { id: 'summary', label: 'Resumen' },
-    { id: 'trophies', label: isSw ? 'Hitos 100% (Nintendo)' : 'Trofeos' },
-    { id: 'checklist', label: 'Checklist' },
-    { id: 'guide', label: isSw ? 'Guía al 100%' : 'Guía de platino' },
-    { id: 'journal', label: 'Diario' },
-    { id: 'notes', label: 'Notas' }
+    { id: 'trophies', label: isSw ? 'Hitos 100%' : 'Trofeos', badge: tStats.total ? `${tStats.earned}/${tStats.total}` : '' },
+    { id: 'checklist', label: 'Checklist', badge: chk.total ? `${chk.doneCnt}/${chk.total}` : '' },
+    { id: 'guide', label: isSw ? 'Guía 100%' : 'Guía IA', badge: steps.length ? `${stepsDone}/${steps.length}` : '' },
+    { id: 'summary', label: 'Resumen', badge: '' },
+    { id: 'journal', label: 'Diario', badge: '' },
+    { id: 'notes', label: 'Notas', badge: '' }
   ];
 
+  // Use Desktop Split View on main play tabs (trophies, guide, summary)
+  const useSplitView = tab === 'trophies' || tab === 'guide' || tab === 'summary';
+
   return `
-    <div class="space-y-5">
-      <!-- Breadcrumb -->
-      <div class="flex items-center justify-between">
+    <div class="space-y-4">
+      <!-- Top Breadcrumb -->
+      <div class="flex items-center justify-between gap-2">
         <button type="button" onclick="PlatDex.navigate('library')" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8DA4C3] hover:text-white transition">
-          &larr; Volver a Biblioteca
+          &larr; Biblioteca
         </button>
         <div class="flex items-center gap-2">
           <button type="button" onclick="PlatDex.toggleFavorite('${esc(g.id)}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${m.favorite ? 'bg-[#E7B957]/20 border-[#E7B957]/40 text-[#E7B957]' : 'bg-[#17263C] border-white/10 text-[#8DA4C3] hover:text-white'}">${m.favorite ? '★ Favorito' : '☆ Favorito'}</button>
@@ -226,54 +364,114 @@ export function renderGameDetail() {
         </div>
       </div>
 
-      <!-- Hero Header -->
-      <div class="relative rounded-2xl overflow-hidden border border-white/[0.1] bg-[#101A2B]">
-        ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-25 blur-2xl scale-110" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
-        <div class="absolute inset-0 bg-gradient-to-t from-[#080D18] via-[#080D18]/75 to-[#080D18]/40"></div>
-        <div class="relative z-10 p-5 md:p-7 flex flex-col md:flex-row gap-6 items-start md:items-end">
-          <div class="w-28 sm:w-36 aspect-[2/3] rounded-xl overflow-hidden border border-white/20 shadow-2xl shrink-0 bg-[#0B1220]">
-            ${renderCover(g, 'w-full h-full')}
+      <!-- Sticky Mini-Header (hidden until hero scrolls out of view) -->
+      <div id="game-sticky-header" class="game-sticky-bar is-hidden px-3.5 py-2.5 ${accent.border}">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 aspect-[2/3] rounded overflow-hidden shrink-0 border border-white/15">${renderCover(g, 'w-full h-full')}</div>
+            <div class="min-w-0">
+              <p class="text-xs font-extrabold text-[#E8F1FF] truncate">${esc(g.title)}</p>
+              <div class="flex items-center gap-2 text-[10px] font-mono text-[#8DA4C3]">
+                <span data-game-progress-text class="${accent.accentText} font-bold">${g.progress || 0}%</span>
+                ${tStats.total ? `<span data-trophy-summary-text data-trophy-mode="short">${tStats.earned}/${tStats.total} ${isSw ? 'hitos' : 'trof.'}</span>` : ''}
+                ${sess ? `<span data-session-clock class="text-[#39C98A] font-bold">⏱ ${formatDurationClock(getSessionElapsedMs(sess))}</span>` : ''}
+              </div>
+            </div>
           </div>
-          <div class="flex-1 min-w-0 space-y-3">
-            <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+            ${tabs.slice(0, 4).map((t) => `
+              <button type="button" onclick="PlatDex.setGameTab('${t.id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${tab === t.id ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">${t.label}</button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Unified Compact Hero (Eliminates duplicate HUD card!) -->
+      <div id="game-hero-sentinel" class="relative rounded-2xl overflow-hidden border ${accent.border} bg-[#101A2B]">
+        ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-20 blur-2xl scale-110" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
+        <div class="absolute inset-0" style="background:${accent.glow}"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#080D18] via-[#080D18]/78 to-[#080D18]/40"></div>
+
+        <div class="relative z-10 p-4 sm:p-6 flex flex-col md:flex-row gap-4 sm:gap-6 items-start md:items-end">
+          <div class="flex items-end gap-4 w-full md:w-auto">
+            <div class="w-20 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden border border-white/20 shadow-2xl shrink-0 bg-[#0B1220]">
+              ${renderCover(g, 'w-full h-full')}
+            </div>
+            <div class="flex-1 min-w-0 md:hidden space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${platformBadge(g.platform)}
+                ${statusBadge(g.status)}
+              </div>
+              <h1 class="text-xl font-extrabold text-[#E8F1FF] leading-tight line-clamp-2">${esc(g.title)}</h1>
+              <p class="text-[11px] text-[#8DA4C3] font-mono">${g.duration || 0}h · Dif. ${g.difficulty || '-'}/10 · <span data-game-progress-text class="${accent.accentText} font-bold">${g.progress || 0}%</span></p>
+            </div>
+          </div>
+
+          <div class="flex-1 min-w-0 space-y-2.5 w-full">
+            <div class="hidden md:flex flex-wrap items-center gap-2">
               ${platformBadge(g.platform)}
               ${statusBadge(g.status)}
               ${m.genre ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-[#E8F1FF]">${esc(m.genre)}</span>` : ''}
-              ${g.alerts ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E7B957]/15 text-[#E7B957] border border-[#E7B957]/30">${esc(g.alerts)}</span>` : ''}
+              ${missablePending > 0 ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E7B957]/15 text-[#E7B957] border border-[#E7B957]/35 font-bold">${missablePending} perdible${missablePending > 1 ? 's' : ''}</span>` : ''}
+              ${g.alerts ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E7B957]/10 text-[#E7B957] border border-[#E7B957]/25">${esc(g.alerts)}</span>` : ''}
             </div>
-            <h1 class="text-2xl md:text-4xl font-extrabold text-[#E8F1FF] tracking-tight leading-tight">${esc(g.title)}</h1>
-            <p class="text-xs text-[#8DA4C3] font-mono">
+            <h1 class="hidden md:block text-3xl font-extrabold text-[#E8F1FF] tracking-tight leading-tight">${esc(g.title)}</h1>
+            <p class="hidden md:block text-xs text-[#8DA4C3] font-mono">
               ${m.developer ? esc(m.developer) + ' · ' : ''}${m.releaseDate ? esc(m.releaseDate) + ' · ' : ''}${g.duration || 0}h estimadas · Dif. ${g.difficulty || '-'}/10${m.hoursPlayed ? ` · ${m.hoursPlayed}h jugadas` : ''}${m.rating ? ` · ★ ${m.rating}/10` : ''}
             </p>
-            <div class="flex flex-wrap items-center gap-2 pt-1">
-              <button type="button" onclick="PlatDex.quickChangeStatus('${esc(g.id)}', 'Jugando')" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Marcar como Jugando</button>
-              <button type="button" onclick="PlatDex.setGameTab('trophies')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">${isSw ? 'Hitos 100%' : 'Ver trofeos'}</button>
-              <button type="button" onclick="PlatDex.setGameTab('checklist')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">Checklist</button>
-              <button type="button" onclick="PlatDex.setGameTab('guide')" class="px-4 py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#4BA8FF] text-xs font-semibold border border-[#4BA8FF]/30 transition">${isSw ? 'Guía 100%' : 'Guía de platino'}</button>
+
+            <!-- Compact Unified Progress Strip + Quick CTA -->
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+              ${g.status !== 'Jugando' && g.status !== 'Platinado' && g.status !== '100% Completado' ? `
+                <button type="button" onclick="PlatDex.quickChangeStatus('${esc(g.id)}', 'Jugando')" class="px-3.5 py-1.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">▶ Marcar Jugando</button>
+              ` : ''}
+              ${!guide ? `
+                <button type="button" onclick="PlatDex.setGameTab('guide');PlatDex.generateFullGuide('${esc(g.id)}', false);" class="px-3.5 py-1.5 rounded-xl bg-[#0070D1]/25 hover:bg-[#0070D1] border border-[#4BA8FF]/40 text-[#4BA8FF] hover:text-white text-xs font-bold transition">⚡ Armar Guía + Checklist IA</button>
+              ` : ''}
+              <div class="flex items-center gap-2 ml-auto text-[11px] font-mono">
+                <span class="text-[#8DA4C3] hidden sm:inline">Avance</span>
+                <div class="w-24 sm:w-32 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div data-game-progress-bar class="bar-fill h-full ${(g.progress || 0) >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${g.progress || 0}%"></div>
+                </div>
+                <span data-game-progress-text class="font-bold text-[#E8F1FF]">${g.progress || 0}%</span>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Tabs Bar -->
-        <div class="relative z-10 px-5 md:px-7 border-t border-white/[0.08] bg-[#0B1220]/70 flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <!-- Tabs Bar (with live counters inside badges) -->
+        <div class="relative z-10 px-3 sm:px-6 border-t border-white/[0.08] bg-[#0B1220]/75 flex items-center gap-1 overflow-x-auto no-scrollbar">
           ${tabs.map((t) => `
-            <button type="button" onclick="PlatDex.setGameTab('${t.id}')" class="shrink-0 px-4 py-3 text-xs font-bold border-b-2 transition ${tab === t.id ? 'border-[#4BA8FF] text-[#E8F1FF]' : 'border-transparent text-[#8DA4C3] hover:text-white'}">${t.label}</button>
+            <button type="button" onclick="PlatDex.setGameTab('${t.id}')" class="shrink-0 px-3.5 py-3 text-xs font-bold border-b-2 transition inline-flex items-center gap-1.5 ${tab === t.id ? `${accent.tabBorder} text-[#E8F1FF]` : 'border-transparent text-[#8DA4C3] hover:text-white'}">
+              <span>${t.label}</span>
+              ${t.badge ? `<span ${t.id === 'checklist' ? 'data-chk-summary-text data-chk-mode="pill"' : (t.id === 'trophies' ? 'data-trophy-summary-text data-trophy-mode="pill"' : '')} class="px-1.5 py-0.5 rounded-md bg-white/[0.08] font-mono text-[10px] text-[#8DA4C3]">${t.badge}</span>` : ''}
+            </button>
           `).join('')}
         </div>
       </div>
 
-      <!-- Active Platinum Companion HUD + Live Timer -->
-      ${renderActivePlatinumHud(g)}
-
-      <!-- Tab Content -->
-      <div>
-        ${tab === 'summary' ? renderSummaryTab(g, m)
-          : tab === 'trophies' ? renderGameTrophiesTab(g)
-          : tab === 'checklist' ? renderChecklistTab(g)
-          : tab === 'guide' ? renderGuideTab(g)
-          : tab === 'journal' ? renderGameJournalTab(g)
-          : renderNotesTab(g, m)}
+      <!-- Mobile/Tablet Compact Timer Bar (hidden on xl where Desktop Split View Rail already shows it) -->
+      <div class="${useSplitView ? 'xl:hidden' : ''}">
+        ${renderSessionTimerCard(g, true)}
       </div>
+
+      <!-- Main Workspace (Desktop Split View on trophies/guide/summary; Full-width on checklist/journal/notes) -->
+      ${useSplitView ? `
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <div class="xl:col-span-8 min-w-0">
+            ${tab === 'trophies' ? renderGameTrophiesTab(g)
+              : tab === 'guide' ? renderGuideTab(g)
+              : renderSummaryTab(g, m)}
+          </div>
+          ${renderDesktopCompanionRail(g)}
+        </div>
+      ` : `
+        <div>
+          ${tab === 'checklist' ? renderChecklistTab(g)
+            : tab === 'journal' ? renderGameJournalTab(g)
+            : renderNotesTab(g, m)}
+        </div>
+      `}
     </div>
   `;
 }
@@ -283,102 +481,100 @@ function renderSummaryTab(g, m) {
   const availStatuses = isNintendo(g) ? STATUSES.filter((s) => s !== 'Platinado') : STATUSES;
 
   return `
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2 space-y-5">
-        <!-- Status & Progress -->
-        <div class="pd-card p-5 space-y-4">
-          <div>
-            <p class="text-xs font-bold text-[#8DA4C3] uppercase tracking-wider mb-2.5">Estado del videojuego</p>
-            <div class="flex flex-wrap gap-2">
-              ${availStatuses.map((st) => `
-                <button type="button" onclick="PlatDex.quickChangeStatus('${esc(g.id)}', '${st}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${g.status === st ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#101A2B] border-white/[0.08] text-[#8DA4C3] hover:text-white'}">${st}</button>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="pt-2 border-t border-white/[0.06]">
-            <div class="flex justify-between text-xs mb-2">
-              <span class="font-semibold text-[#E8F1FF]">Porcentaje de progreso</span>
-              <span id="detail-prog-val" class="font-mono font-bold text-[#4BA8FF]">${g.progress || 0}%</span>
-            </div>
-            <input type="range" min="0" max="100" value="${g.progress || 0}" oninput="document.getElementById('detail-prog-val').innerText=this.value+'%'" onchange="PlatDex.updateGameProgress('${esc(g.id)}', this.value)" class="w-full">
+    <div class="space-y-5">
+      <!-- Status & Progress -->
+      <div class="pd-card p-5 space-y-4">
+        <div>
+          <p class="text-xs font-bold text-[#8DA4C3] uppercase tracking-wider mb-2.5">Estado del videojuego</p>
+          <div class="flex flex-wrap gap-2">
+            ${availStatuses.map((st) => `
+              <button type="button" onclick="PlatDex.quickChangeStatus('${esc(g.id)}', '${st}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${g.status === st ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#101A2B] border-white/[0.08] text-[#8DA4C3] hover:text-white'}">${st}</button>
+            `).join('')}
           </div>
         </div>
 
-        <!-- Edit Metadata Form -->
-        <form onsubmit="PlatDex.saveGameDetails(event, '${esc(g.id)}')" class="pd-card p-5 space-y-4">
-          <h3 class="text-sm font-bold text-[#E8F1FF]">Información y metadatos</h3>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Horas estimadas</label>
-              <input type="number" id="ed-duration" value="${g.duration || 0}" class="pd-input w-full font-mono">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Horas jugadas</label>
-              <input type="number" step="0.5" id="ed-hoursPlayed" value="${m.hoursPlayed || 0}" class="pd-input w-full font-mono">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Dificultad (1–10)</label>
-              <input type="number" min="1" max="10" id="ed-difficulty" value="${g.difficulty || 5}" class="pd-input w-full font-mono">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Calificación (1–10)</label>
-              <input type="number" min="0" max="10" step="0.5" id="ed-rating" value="${m.rating || ''}" placeholder="Ej. 9.5" class="pd-input w-full font-mono">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Género</label>
-              <input type="text" id="ed-genre" value="${esc(m.genre || '')}" placeholder="RPG, Acción, Terror..." class="pd-input w-full">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Desarrolladora</label>
-              <input type="text" id="ed-developer" value="${esc(m.developer || '')}" placeholder="FromSoftware..." class="pd-input w-full">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Lanzamiento</label>
-              <input type="text" id="ed-releaseDate" value="${esc(m.releaseDate || '')}" placeholder="Ej. 2024" class="pd-input w-full">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Saga / Franquicia</label>
-              <input type="text" id="ed-saga" value="${esc(m.saga || '')}" placeholder="Resident Evil, Souls..." class="pd-input w-full">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Formato</label>
-              <select id="ed-format" class="pd-input w-full">
-                <option value="Digital" ${m.format !== 'Físico' ? 'selected' : ''}>Digital</option>
-                <option value="Físico" ${m.format === 'Físico' ? 'selected' : ''}>Físico</option>
-              </select>
-            </div>
+        <div class="pt-2 border-t border-white/[0.06]">
+          <div class="flex justify-between text-xs mb-2">
+            <span class="font-semibold text-[#E8F1FF]">Porcentaje de progreso</span>
+            <span id="detail-prog-val" class="font-mono font-bold text-[#4BA8FF]">${g.progress || 0}%</span>
           </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Alertas (Perdibles, Online...)</label>
-              <input type="text" id="ed-alerts" value="${esc(g.alerts || '')}" class="pd-input w-full">
-            </div>
-            <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">URL de portada</label>
-              <input type="url" id="ed-cover" value="${esc(cleanCoverUrl(g))}" class="pd-input w-full">
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between pt-3 border-t border-white/[0.06]">
-            <button type="button" onclick="PlatDex.deleteGame('${esc(g.id)}')" class="text-xs font-bold text-[#E45C67] hover:underline">Eliminar juego</button>
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Guardar cambios</button>
-          </div>
-        </form>
+          <input type="range" min="0" max="100" value="${g.progress || 0}" oninput="document.getElementById('detail-prog-val').innerText=this.value+'%'" onchange="PlatDex.updateGameProgress('${esc(g.id)}', this.value)" class="w-full">
+        </div>
       </div>
 
-      <!-- Right Column: Evaluador de Platinos -->
-      <div class="space-y-5">
-        <div class="pd-card p-5 space-y-3">
+      <!-- Evaluador de Platino -->
+      <div class="pd-card p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-[10px] font-bold uppercase tracking-wider text-[#8DA4C3]">Evaluador de Platino</p>
           <span class="inline-block px-3 py-1 rounded-full text-xs font-bold border ${evalRes.tone}">${evalRes.label}</span>
-          <ul class="space-y-1.5 text-xs text-[#8DA4C3] list-disc pl-4">
-            ${evalRes.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}
-          </ul>
-          ${g.worthIt ? `<p class="text-xs text-[#E8F1FF] pt-2 border-t border-white/[0.06]"><b>Veredicto guardado:</b> ${esc(g.worthIt)}</p>` : ''}
         </div>
+        <ul class="space-y-1.5 text-xs text-[#8DA4C3] list-disc pl-4">
+          ${evalRes.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}
+        </ul>
+        ${g.worthIt ? `<p class="text-xs text-[#E8F1FF] pt-2 border-t border-white/[0.06]"><b>Veredicto guardado:</b> ${esc(g.worthIt)}</p>` : ''}
       </div>
+
+      <!-- Edit Metadata Form -->
+      <form onsubmit="PlatDex.saveGameDetails(event, '${esc(g.id)}')" class="pd-card p-5 space-y-4">
+        <h3 class="text-sm font-bold text-[#E8F1FF]">Información y metadatos</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Horas estimadas</label>
+            <input type="number" id="ed-duration" value="${g.duration || 0}" class="pd-input w-full font-mono">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Horas jugadas</label>
+            <input type="number" step="0.5" id="ed-hoursPlayed" value="${m.hoursPlayed || 0}" class="pd-input w-full font-mono">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Dificultad (1–10)</label>
+            <input type="number" min="1" max="10" id="ed-difficulty" value="${g.difficulty || 5}" class="pd-input w-full font-mono">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Calificación (1–10)</label>
+            <input type="number" min="0" max="10" step="0.5" id="ed-rating" value="${m.rating || ''}" placeholder="Ej. 9.5" class="pd-input w-full font-mono">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Género</label>
+            <input type="text" id="ed-genre" value="${esc(m.genre || '')}" placeholder="RPG, Acción, Terror..." class="pd-input w-full">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Desarrolladora</label>
+            <input type="text" id="ed-developer" value="${esc(m.developer || '')}" placeholder="FromSoftware..." class="pd-input w-full">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Lanzamiento</label>
+            <input type="text" id="ed-releaseDate" value="${esc(m.releaseDate || '')}" placeholder="Ej. 2024" class="pd-input w-full">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Saga / Franquicia</label>
+            <input type="text" id="ed-saga" value="${esc(m.saga || '')}" placeholder="Resident Evil, Souls..." class="pd-input w-full">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Formato</label>
+            <select id="ed-format" class="pd-input w-full">
+              <option value="Digital" ${m.format !== 'Físico' ? 'selected' : ''}>Digital</option>
+              <option value="Físico" ${m.format === 'Físico' ? 'selected' : ''}>Físico</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">Alertas (Perdibles, Online...)</label>
+            <input type="text" id="ed-alerts" value="${esc(g.alerts || '')}" class="pd-input w-full">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#8DA4C3] block mb-1">URL de portada</label>
+            <input type="url" id="ed-cover" value="${esc(cleanCoverUrl(g))}" class="pd-input w-full">
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-white/[0.06]">
+          <button type="button" onclick="PlatDex.deleteGame('${esc(g.id)}')" class="text-xs font-bold text-[#E45C67] hover:underline">Eliminar juego</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Guardar cambios</button>
+        </div>
+      </form>
     </div>
   `;
 }
@@ -396,23 +592,10 @@ function getCategoryStyle(category) {
 function renderChecklistTab(g) {
   const key = String(g.id);
   const isSw = isNintendo(g);
-  const rawItems = Array.isArray(state.checklistsByGame[key]) ? state.checklistsByGame[key] : [];
+  const chk = computeChecklistSummary(key);
+  const items = chk.items;
   const meta = getChecklistMeta(key);
   const isLoading = guideUIState.loadingChecklistGameId === key || guideUIState.loadingGuideGameId === key;
-
-  const items = rawItems.map((it) => {
-    const target = Math.max(1, Number(it.targetCount) || 1);
-    const current = Math.max(0, Math.min(target, it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0)));
-    return { ...it, category: it.category || 'General', targetCount: target, currentCount: current, done: current >= target };
-  });
-
-  const doneCnt = items.filter((i) => i.done).length;
-  const pct = items.length
-    ? Math.round((items.reduce((acc, it) => acc + (it.currentCount / it.targetCount), 0) / items.length) * 100)
-    : 0;
-  const collectiblesItems = items.filter((it) => it.targetCount > 1);
-  const totalCollCurrent = collectiblesItems.reduce((s, it) => s + it.currentCount, 0);
-  const totalCollTarget = collectiblesItems.reduce((s, it) => s + it.targetCount, 0);
 
   const uniqueCats = Array.from(new Set(items.map((it) => it.category).filter(Boolean)));
   const activeFilter = guideUIState.checklistFilter || 'all';
@@ -432,15 +615,15 @@ function renderChecklistTab(g) {
   const groupKeys = Object.keys(grouped);
 
   return `
-    <div class="space-y-5">
+    <div class="space-y-4">
       <!-- Header & Controls -->
-      <div class="pd-card p-5 space-y-4">
+      <div class="pd-card p-4 sm:p-5 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-bold text-[#E8F1FF]">${isSw ? 'Checklist real de 100%' : 'Checklist real de Platino'}</h3>
-            <p class="text-xs text-[#8DA4C3]">
+            <p data-chk-summary-text data-chk-mode="full" class="text-xs text-[#8DA4C3]">
               ${items.length
-                ? `${doneCnt} de ${items.length} objetivos listos · ${pct}% progreso ponderado${totalCollTarget > 0 ? ` · Coleccionables: ${totalCollCurrent}/${totalCollTarget}` : ''}`
+                ? `${chk.doneCnt} de ${chk.total} objetivos listos · ${chk.pct}% progreso${chk.totalCollTarget > 0 ? ` · Coleccionables: ${chk.totalCollCurrent}/${chk.totalCollTarget}` : ''}`
                 : 'Sin tareas aún. Genera un checklist real con contadores de coleccionables usando Google Search.'}
             </p>
           </div>
@@ -453,24 +636,23 @@ function renderChecklistTab(g) {
 
         ${items.length ? `
           <div class="h-2 rounded-full bg-white/10 overflow-hidden">
-            <div class="bar-fill h-full ${pct >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${pct}%"></div>
+            <div data-chk-summary-bar class="bar-fill h-full ${chk.pct >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${chk.pct}%"></div>
           </div>
 
-          <!-- Category Filter Pills -->
-          <div class="flex flex-wrap items-center gap-1.5 pt-1">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             ${[
               { id: 'all', label: `Todos (${items.length})` },
-              { id: 'pending', label: `Pendientes (${items.length - doneCnt})` },
-              ...(collectiblesItems.length ? [{ id: 'counters', label: `Contadores (${collectiblesItems.length})` }] : []),
+              { id: 'pending', label: `Pendientes (${items.length - chk.doneCnt})` },
+              ...(chk.collectiblesItems.length ? [{ id: 'counters', label: `Contadores (${chk.collectiblesItems.length})` }] : []),
               ...(items.some((i) => i.missable) ? [{ id: 'missable', label: 'Perdibles' }] : []),
               ...uniqueCats.map((c) => ({ id: c, label: c }))
             ].map((pill) => `
-              <button type="button" onclick="PlatDex.setChecklistFilter('${esc(pill.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${activeFilter === pill.id ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#101A2B] border-white/[0.08] text-[#8DA4C3] hover:text-white'}">${esc(pill.label)}</button>
+              <button type="button" onclick="PlatDex.setChecklistFilter('${esc(pill.id)}')" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${activeFilter === pill.id ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#101A2B] border-white/[0.08] text-[#8DA4C3] hover:text-white'}">${esc(pill.label)}</button>
             `).join('')}
           </div>
         ` : ''}
 
-        <!-- Manual Add Form (supports category & counter target) -->
+        <!-- Manual Add Form -->
         <form onsubmit="PlatDex.addChecklistItem(event, '${esc(g.id)}')" class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-white/[0.06]">
           <input type="text" id="new-chk-text" required placeholder="Añadir tarea o coleccionable (ej. Cuervos de Odín)..." class="pd-input sm:col-span-5">
           <select id="new-chk-cat" class="pd-input sm:col-span-3">
@@ -491,7 +673,7 @@ function renderChecklistTab(g) {
         <div class="pd-card p-10 text-center space-y-3">
           <p class="text-sm font-bold text-[#E8F1FF]">Sin checklist específico para ${esc(g.title)}</p>
           <p class="text-xs text-[#8DA4C3] max-w-md mx-auto leading-relaxed">
-            Pulsa el botón para generar un checklist real con contadores <span class="font-mono text-[#4BA8FF]">- / +</span> para coleccionables, perdibles y jefes, o agrega tareas desde la pestaña de Trofeos.
+            Pulsa el botón para generar un checklist real con contadores <span class="font-mono text-[#4BA8FF]">- / +</span> para coleccionables, perdibles y jefes, o agrega tareas desde Trofeos.
           </p>
           <div class="flex flex-wrap justify-center gap-2 pt-1">
             <button type="button" onclick="PlatDex.generateChecklistAI('${esc(g.id)}', false)" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Generar Checklist Real (IA)</button>
@@ -508,9 +690,7 @@ function renderChecklistTab(g) {
             return `
               <div class="pd-card p-4 sm:p-5 space-y-2.5">
                 <div class="flex items-center justify-between border-b border-white/[0.06] pb-2">
-                  <div class="flex items-center gap-2">
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getCategoryStyle(cat)}">${esc(cat)}</span>
-                  </div>
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getCategoryStyle(cat)}">${esc(cat)}</span>
                   <span class="text-[11px] font-mono text-[#8DA4C3]">${grpDone}/${grp.length}</span>
                 </div>
                 <div class="space-y-2">
@@ -532,36 +712,38 @@ function renderChecklistItemRow(gameId, it) {
   const pct = hasCounter ? Math.round((it.currentCount / it.targetCount) * 100) : (it.done ? 100 : 0);
 
   return `
-    <div class="p-3 rounded-xl border transition ${it.done ? 'bg-[#39C98A]/[0.09] border-[#39C98A]/30' : 'bg-[#101A2B] border-white/[0.06] hover:border-white/[0.12]'}">
+    <div data-chk-row="${esc(it.id)}" class="p-3 rounded-xl border transition ${it.done ? 'bg-[#39C98A]/[0.09] border-[#39C98A]/30 opacity-75' : 'bg-[#101A2B] border-white/[0.06] hover:border-white/[0.12]'}">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div class="flex items-start gap-3 flex-1 min-w-0">
-          <input type="checkbox" ${it.done ? 'checked' : ''} onchange="PlatDex.toggleChecklistItem('${esc(gameId)}', '${esc(it.id)}')" class="mt-0.5 w-4 h-4 accent-[#39C98A] cursor-pointer shrink-0">
+          <label class="p-1 -m-1 cursor-pointer shrink-0">
+            <input type="checkbox" data-chk-cb ${it.done ? 'checked' : ''} onchange="PlatDex.toggleChecklistItem('${esc(gameId)}', '${esc(it.id)}')" class="w-5 h-5 accent-[#39C98A] cursor-pointer">
+          </label>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-xs sm:text-sm ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-semibold'}">${esc(it.text)}</span>
+              <span data-chk-title class="text-xs sm:text-sm ${it.done ? 'line-through text-[#8DA4C3]' : 'text-[#E8F1FF] font-semibold'}">${esc(it.text)}</span>
               ${it.missable ? '<span class="px-1.5 py-0.5 rounded bg-[#E7B957]/15 text-[#E7B957] border border-[#E7B957]/30 text-[10px] font-bold">Perdible</span>' : ''}
-              ${it.linkedTrophyId ? '<span class="px-1.5 py-0.5 rounded bg-[#0070D1]/20 text-[#4BA8FF] border border-[#4BA8FF]/25 text-[10px] font-semibold">Vinculado a trofeo</span>' : ''}
+              ${it.linkedTrophyId ? '<span class="px-1.5 py-0.5 rounded bg-[#0070D1]/20 text-[#4BA8FF] border border-[#4BA8FF]/25 text-[10px] font-semibold">Trofeo vinculado</span>' : ''}
             </div>
             ${it.detail ? `<p class="text-[11px] text-[#8DA4C3] mt-0.5 leading-relaxed">${esc(it.detail)}</p>` : ''}
             ${hasCounter ? `
               <div class="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden max-w-xs">
-                <div class="bar-fill h-full ${it.done ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${pct}%"></div>
+                <div data-chk-bar class="bar-fill h-full ${it.done ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${pct}%"></div>
               </div>
             ` : ''}
           </div>
         </div>
 
-        <div class="flex items-center justify-end gap-2 shrink-0 pl-7 sm:pl-0">
+        <div class="flex items-center justify-end gap-2 shrink-0 pl-8 sm:pl-0">
           ${hasCounter ? `
-            <div class="inline-flex items-center rounded-lg bg-[#080D18] border border-white/10 overflow-hidden">
-              <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', -1)" class="w-8 h-8 flex items-center justify-center text-sm font-bold text-[#8DA4C3] hover:text-white hover:bg-[#1E3049] transition" aria-label="Restar 1">&minus;</button>
-              <button type="button" onclick="PlatDex.setChecklistCounterPrompt('${esc(gameId)}', '${esc(it.id)}')" title="Clic para escribir número exacto" class="px-2.5 h-8 font-mono text-xs font-bold ${it.done ? 'text-[#39C98A]' : 'text-[#4BA8FF]'} hover:bg-[#17263C] transition">
+            <div class="inline-flex items-center rounded-xl bg-[#080D18] border border-white/10 overflow-hidden">
+              <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', -1)" class="w-10 h-10 flex items-center justify-center text-base font-bold text-[#8DA4C3] hover:text-white hover:bg-[#1E3049] active:scale-95 transition" aria-label="Restar 1">&minus;</button>
+              <button type="button" data-chk-count onclick="PlatDex.openCounterSheet('${esc(gameId)}', '${esc(it.id)}')" title="Toca para ajustar número exacto" class="px-3 h-10 font-mono text-xs font-bold ${it.done ? 'text-[#39C98A]' : 'text-[#4BA8FF]'} hover:bg-[#17263C] transition">
                 ${it.currentCount} / ${it.targetCount}
               </button>
-              <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', 1)" class="w-8 h-8 flex items-center justify-center text-sm font-bold text-[#E8F1FF] hover:text-[#080D18] hover:bg-[#4BA8FF] transition" aria-label="Sumar 1">+</button>
+              <button type="button" onclick="PlatDex.stepChecklistCounter('${esc(gameId)}', '${esc(it.id)}', 1)" class="w-10 h-10 flex items-center justify-center text-base font-bold text-[#E8F1FF] hover:text-[#080D18] hover:bg-[#4BA8FF] active:scale-95 transition" aria-label="Sumar 1">+</button>
             </div>
           ` : ''}
-          <button type="button" onclick="PlatDex.deleteChecklistItem('${esc(gameId)}', '${esc(it.id)}')" class="w-7 h-7 rounded-lg text-xs text-[#8DA4C3] hover:text-[#E45C67] hover:bg-[#E45C67]/10 flex items-center justify-center transition" title="Eliminar">✕</button>
+          <button type="button" onclick="PlatDex.deleteChecklistItem('${esc(gameId)}', '${esc(it.id)}')" class="w-9 h-9 rounded-xl text-xs text-[#8DA4C3] hover:text-[#E45C67] hover:bg-[#E45C67]/10 flex items-center justify-center transition" title="Eliminar">✕</button>
         </div>
       </div>
     </div>
@@ -581,19 +763,17 @@ function renderGuideTab(g) {
   const roadmapPct = steps.length ? Math.round((doneSteps / steps.length) * 100) : 0;
 
   return `
-    <div class="space-y-5">
+    <div class="space-y-4">
       <!-- Action & Tactical Overview Card -->
-      <div class="pd-card p-5 space-y-4">
+      <div class="pd-card p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-bold text-[#E8F1FF]">${isSw ? 'Guía táctica de 100% (IA + Google Search)' : 'Guía táctica de Platino (IA + Google Search)'}</h3>
-            <p class="text-xs text-[#8DA4C3]">Ruta específica, perdibles y checklist con coleccionables reales guardados en IndexedDB y Google Drive</p>
+            <p class="text-xs text-[#8DA4C3]">Ruta específica, perdibles y checklist con coleccionables reales</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="btn-gen-full-guide" ${isLoading ? 'disabled' : ''} onclick="PlatDex.generateFullGuide('${esc(g.id)}', ${Boolean(guide)})" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">
-              ${isLoading ? 'Investigando guía real...' : (guide ? 'Regenerar Guía + Checklist IA' : 'Generar Guía Real + Checklist IA')}
-            </button>
-          </div>
+          <button type="button" id="btn-gen-full-guide" ${isLoading ? 'disabled' : ''} onclick="PlatDex.generateFullGuide('${esc(g.id)}', ${Boolean(guide)})" class="px-4 py-2 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-bold transition">
+            ${isLoading ? 'Investigando guía real...' : (guide ? 'Regenerar Guía + Checklist IA' : 'Generar Guía Real + Checklist IA')}
+          </button>
         </div>
 
         ${isLoading ? `
@@ -632,7 +812,7 @@ function renderGuideTab(g) {
           <div class="rounded-xl bg-[#101A2B] border border-white/[0.08] p-6 text-center space-y-2.5">
             <p class="text-sm font-bold text-[#E8F1FF]">Aún no has generado la guía real de ${esc(g.title)}</p>
             <p class="text-xs text-[#8DA4C3] max-w-lg mx-auto leading-relaxed">
-              Pulsa <b class="text-[#E8F1FF]">"Generar Guía Real + Checklist IA"</b> para consultar información real en la web (PSNProfiles, PowerPyx y wikis) y crear una ruta paso a paso exclusiva para este juego junto con su checklist de coleccionables.
+              Pulsa <b class="text-[#E8F1FF]">"Generar Guía Real + Checklist IA"</b> para consultar PSNProfiles, PowerPyx y wikis y crear una ruta paso a paso exclusiva para este título junto con sus contadores de coleccionables.
             </p>
           </div>
         `}
@@ -640,7 +820,7 @@ function renderGuideTab(g) {
 
       <!-- Game-Specific Interactive Roadmap -->
       ${steps.length ? `
-        <div class="pd-card p-5 space-y-4">
+        <div class="pd-card p-4 sm:p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-base font-bold text-[#E8F1FF]">Ruta paso a paso para ${esc(g.title)}</h3>
@@ -661,7 +841,7 @@ function renderGuideTab(g) {
               const tasks = Array.isArray(st.keyTasks) ? st.keyTasks : [];
               const focusList = Array.isArray(st.focusTrophies) ? st.focusTrophies : [];
               return `
-                <div class="p-4 rounded-xl border transition ${done ? 'bg-[#39C98A]/[0.08] border-[#39C98A]/30' : 'bg-[#101A2B] border-white/[0.08]'}">
+                <div class="p-4 rounded-xl border transition ${done ? 'bg-[#39C98A]/[0.08] border-[#39C98A]/30 opacity-75' : 'bg-[#101A2B] border-white/[0.08]'}">
                   <div class="flex items-start gap-3">
                     <input type="checkbox" ${done ? 'checked' : ''} onchange="PlatDex.toggleRoadmapStep('${esc(g.id)}', '${esc(st.id)}')" class="mt-1 w-4 h-4 accent-[#39C98A] cursor-pointer shrink-0">
                     <div class="flex-1 min-w-0 space-y-2">

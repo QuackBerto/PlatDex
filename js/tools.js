@@ -78,6 +78,11 @@ export function renderPlanner() {
 
   return `
     <div class="space-y-6">
+      <div class="pd-subtabs no-scrollbar">
+        <button type="button" onclick="PlatDex.navigate('backlog')" class="pd-subtab">Backlog inteligente</button>
+        <button type="button" onclick="PlatDex.navigate('planner')" class="pd-subtab is-active">Planificador y Ruleta</button>
+        <button type="button" onclick="PlatDex.navigate('goals')" class="pd-subtab">Objetivos (${state.goals.length})</button>
+      </div>
       <div>
         <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Planificador y utilidades</h1>
         <p class="text-xs text-[#8DA4C3] mt-0.5">Ruleta gaming, evaluador de platinos, comparador cara a cara y detector de juegos olvidados</p>

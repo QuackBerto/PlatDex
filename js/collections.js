@@ -1,6 +1,16 @@
 import { state, getGameById, isCompleted } from './store.js';
 import { esc, platformBadge, formatShortDate, posterCard } from './ui.js';
 
+function renderCollectionHubNav(active) {
+  return `
+    <div class="pd-subtabs no-scrollbar">
+      <button type="button" onclick="PlatDex.navigate('collections')" class="pd-subtab ${active === 'collections' ? 'is-active' : ''}">Sagas y Listas (${state.collections.length})</button>
+      <button type="button" onclick="PlatDex.navigate('wishlist')" class="pd-subtab ${active === 'wishlist' ? 'is-active' : ''}">Wishlist (${state.wishlist.filter((w) => !w.purchased).length})</button>
+      <button type="button" onclick="PlatDex.navigate('physical')" class="pd-subtab ${active === 'physical' ? 'is-active' : ''}">Colección física (${state.physical.length})</button>
+    </div>
+  `;
+}
+
 export function renderWishlist() {
   const pending = state.wishlist.filter((w) => !w.purchased);
   const bought = state.wishlist.filter((w) => w.purchased);
@@ -11,7 +21,8 @@ export function renderWishlist() {
     <div class="space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Wishlist y control de compras</h1>
+          ${renderCollectionHubNav('wishlist')}
+          <h1 class="text-2xl font-extrabold text-[#E8F1FF] mt-3">Wishlist y control de compras</h1>
           <p class="text-xs text-[#8DA4C3] mt-0.5">Controla los juegos que deseas comprar y tu historial de gasto</p>
         </div>
         <button type="button" onclick="PlatDex.openAddWishlistModal()" class="px-4 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">+ Añadir a Wishlist</button>
@@ -89,7 +100,8 @@ export function renderPhysical() {
     <div class="space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Colección física</h1>
+          ${renderCollectionHubNav('physical')}
+          <h1 class="text-2xl font-extrabold text-[#E8F1FF] mt-3">Colección física</h1>
           <p class="text-xs text-[#8DA4C3] mt-0.5">Inventario de discos, cartuchos, ediciones especiales y valor estimado</p>
         </div>
         <button type="button" onclick="PlatDex.openAddPhysicalModal()" class="px-4 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">+ Registrar físico</button>
@@ -187,7 +199,8 @@ export function renderCollections() {
     <div class="space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Colecciones personalizadas y Modo Saga</h1>
+          ${renderCollectionHubNav('collections')}
+          <h1 class="text-2xl font-extrabold text-[#E8F1FF] mt-3">Colecciones y Sagas</h1>
           <p class="text-xs text-[#8DA4C3] mt-0.5">Agrupa franquicias (Soulsborne, Resident Evil, Zelda...) o listas temáticas y sigue su progreso global</p>
         </div>
         <button type="button" onclick="PlatDex.openAddCollectionModal()" class="px-4 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">+ Nueva colección / saga</button>

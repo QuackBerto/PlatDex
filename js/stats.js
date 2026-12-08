@@ -8,6 +8,16 @@ export function destroyCharts() {
   chartInstances = [];
 }
 
+function renderStatsHubNav(active) {
+  return `
+    <div class="pd-subtabs no-scrollbar">
+      <button type="button" onclick="PlatDex.navigate('stats')" class="pd-subtab ${active === 'stats' ? 'is-active' : ''}">Resumen y Gráficas</button>
+      <button type="button" onclick="PlatDex.navigate('rankings')" class="pd-subtab ${active === 'rankings' ? 'is-active' : ''}">Rankings</button>
+      <button type="button" onclick="PlatDex.navigate('wrapped')" class="pd-subtab ${active === 'wrapped' ? 'is-active' : ''}">Gaming Wrapped</button>
+    </div>
+  `;
+}
+
 export function renderStats() {
   const stats = getPlayerStats();
   const plats = state.games.filter((g) => g.status === 'Platinado');
@@ -17,6 +27,7 @@ export function renderStats() {
 
   return `
     <div class="space-y-6">
+      ${renderStatsHubNav('stats')}
       <div>
         <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Estadísticas</h1>
         <p class="text-xs text-[#8DA4C3] mt-0.5">Análisis visual completo de tu biblioteca, dificultad y ritmo de platinos</p>
@@ -157,6 +168,7 @@ export function renderRankings() {
 
   return `
     <div class="space-y-6">
+      ${renderStatsHubNav('rankings')}
       <div>
         <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Rankings personales</h1>
         <p class="text-xs text-[#8DA4C3] mt-0.5">Asigna calificaciones (1–10) o marca favoritos en la ficha de cada juego para construir tus tops</p>
@@ -210,6 +222,7 @@ export function renderWrapped() {
 
   return `
     <div class="space-y-6">
+      ${renderStatsHubNav('wrapped')}
       <div class="pd-card p-6 md:p-8 bg-gradient-to-br from-[#101A2B] via-[#17263C] to-[#0D274C] border-[#4BA8FF]/30 space-y-5">
         <span class="text-[10px] font-bold uppercase tracking-[0.22em] text-[#4BA8FF]">PLATDEX WRAPPED · RESUMEN DE TRAYECTORIA</span>
         <h1 class="text-2xl md:text-4xl font-extrabold text-white">Tu viaje como jugador, ${esc(state.profile.name)}</h1>

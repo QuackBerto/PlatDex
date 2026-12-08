@@ -8,14 +8,14 @@ import {
   getSessionElapsedMs, formatDurationClock
 } from './store.js';
 import {
-  esc, renderSidebar, notify, openModal, closeModal, celebrate, cleanCoverUrl, renderCover
+  esc, renderSidebar, notify, triggerToastUndo, openModal, openConfirmSheet, runPendingConfirm, closeModal, celebrate, cleanCoverUrl, renderCover
 } from './ui.js';
-import { renderDashboard } from './dashboard.js';
-import { renderLibrary, updateLibraryResultsOnly } from './library.js';
-import { renderGameDetail, guideUIState } from './gameDetail.js';
+import { dashboardUI, renderDashboard } from './dashboard.js';
+import { libraryUI, renderLibrary, updateLibraryResultsOnly } from './library.js';
+import { renderGameDetail, guideUIState, updateChecklistItemDom } from './gameDetail.js';
 import {
   trophyUIState, syncGameTrophiesFromPsn, enrichGameTrophiesWithAI, generateTrophyListWithAI,
-  fetchTrophyGuideWithAI, toggleTrophyGuidePanel, updateTrophyListOnly, updateTrophyRoomListOnly,
+  fetchTrophyGuideWithAI, toggleTrophyGuidePanel, updateTrophyListOnly, updateTrophyItemDom, updateTrophyRoomListOnly,
   recalculateGameProgressFromTrophies, renderTrophyRoom, onHallScroll, focusHallCard, stepHall
 } from './trophies.js';
 import { backlogUI, renderBacklog, renderGoals } from './backlog.js';
@@ -25,6 +25,29 @@ import { toolsUI, renderAiCopilot, renderPlanner, renderSettings } from './tools
 
 let coversRunning = false;
 let sessionTickerId = null;
+let gameHeroObserver = null;
+
+function teardownGameStickyObserver() {
+  if (gameHeroObserver) {
+    try { gameHeroObserver.disconnect(); } catch (e) {}
+    gameHeroObserver = null;
+  }
+}
+
+function setupGameStickyObserver() {
+  teardownGameStickyObserver();
+  const sentinel = document.getElementById('game-hero-sentinel');
+  const stickyBar = document.getElementById('game-sticky-header');
+  if (!sentinel || !stickyBar || typeof IntersectionObserver === 'undefined') return;
+
+  gameHeroObserver = new IntersectionObserver((entries) => {
+    const entry = entries[0];
+    if (!entry) return;
+    stickyBar.classList.toggle('is-hidden', entry.isIntersecting);
+  }, { rootMargin: '-64px 0px 0px 0px', threshold: 0.05 });
+
+  gameHeroObserver.observe(sentinel);
+}
 
 function ensureSessionTicker() {
   if (state.activeSession && state.activeSession.running) {
@@ -48,6 +71,7 @@ function ensureSessionTicker() {
 }
 
 function renderCurrentView() {
+  teardownGameStickyObserver();
   destroyCharts();
   renderSidebar();
   updateCoversButton();
@@ -80,6 +104,8 @@ function renderCurrentView() {
   ensureSessionTicker();
   if (state.currentView === 'stats') {
     requestAnimationFrame(() => mountStatsCharts());
+  } else if (state.currentView === 'game-detail') {
+    requestAnimationFrame(() => setupGameStickyObserver());
   }
 }
 
@@ -141,14 +167,14 @@ function mapTrophyCategoryToChecklist(cat, missable, online) {
   return 'General';
 }
 
-// Sincronización bidireccional Trofeo <-> Checklist
+// Sincronización bidireccional Trofeo <-> Checklist (con actualización quirúrgica del DOM)
 function syncLinkedChecklistFromTrophy(gameId, trophy) {
   const k = String(gameId);
   const chkList = state.checklistsByGame[k];
-  if (!Array.isArray(chkList) || !trophy) return false;
+  if (!Array.isArray(chkList) || !trophy) return [];
   const tId = String(trophy.id);
   const tKey = normalizeTrophyKey(trophy.name);
-  let changed = false;
+  const updatedIds = [];
   chkList.forEach((it) => {
     const matchById = it.linkedTrophyId && String(it.linkedTrophyId) === tId;
     const matchByName = tKey && normalizeTrophyKey(it.text) === tKey;
@@ -157,16 +183,16 @@ function syncLinkedChecklistFromTrophy(gameId, trophy) {
       it.done = Boolean(trophy.earned);
       it.targetCount = target;
       it.currentCount = trophy.earned ? target : 0;
-      changed = true;
+      updatedIds.push(it.id);
     }
   });
-  return changed;
+  return updatedIds;
 }
 
 function syncLinkedTrophyFromChecklist(gameId, item) {
   const k = String(gameId);
   const tList = state.trophiesByGame[k];
-  if (!Array.isArray(tList) || !item) return false;
+  if (!Array.isArray(tList) || !item) return null;
   let targetTrophy = null;
   if (item.linkedTrophyId) {
     targetTrophy = tList.find((t) => String(t.id) === String(item.linkedTrophyId)) || null;
@@ -175,24 +201,36 @@ function syncLinkedTrophyFromChecklist(gameId, item) {
     const iKey = normalizeTrophyKey(item.text);
     if (iKey) targetTrophy = tList.find((t) => normalizeTrophyKey(t.name) === iKey) || null;
   }
-  if (!targetTrophy) return false;
+  if (!targetTrophy) return null;
   const nextEarned = Boolean(item.done);
   if (Boolean(targetTrophy.earned) !== nextEarned) {
     targetTrophy.earned = nextEarned;
     targetTrophy.earnedDate = nextEarned ? new Date().toISOString() : '';
     recalculateGameProgressFromTrophies(gameId, true);
-    return true;
+    return targetTrophy;
   }
-  return false;
+  return null;
 }
 
 // Public Controller attached to window.PlatDex
 window.PlatDex = {
+  undoLastToast() {
+    triggerToastUndo();
+  },
+  confirmSheetAction() {
+    runPendingConfirm();
+  },
+
   navigate(view) {
     state.currentView = view;
     this.toggleMobileSidebar(false);
     renderCurrentView();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
+
+  setDashboardFeatured(id) {
+    dashboardUI.featuredId = String(id);
+    renderCurrentView();
   },
 
   openActivePlayingGame() {
@@ -258,11 +296,20 @@ window.PlatDex = {
     box.classList.remove('hidden');
   },
 
-  // Library actions (zero-flicker search)
+  // Library actions (zero-flicker search + collapsible filters + 1-tap quick chips)
   openLibraryWithStatus(st) {
     state.libraryFilters.status = st;
     state.libraryFilters.limit = 40;
     this.navigate('library');
+  },
+  toggleLibraryFiltersPanel() {
+    libraryUI.filtersExpanded = !libraryUI.filtersExpanded;
+    renderCurrentView();
+  },
+  toggleQuickLibFilter(key, val) {
+    state.libraryFilters[key] = state.libraryFilters[key] === val ? 'all' : val;
+    state.libraryFilters.limit = 40;
+    renderCurrentView();
   },
   setLibFilter(key, val) {
     state.libraryFilters[key] = val;
@@ -289,8 +336,8 @@ window.PlatDex = {
     if (!updateLibraryResultsOnly()) renderCurrentView();
   },
 
-  // Game Detail actions
-  openGame(id, tab = 'summary') {
+  // Game Detail actions (opens directly on Trophies tab by default for fast platinum hunting)
+  openGame(id, tab = 'trophies') {
     state.activeGameId = String(id);
     state.activeGameTab = tab;
     trophyUIState.aiStrategyHtml = '';
@@ -339,6 +386,8 @@ window.PlatDex = {
     if (!g) return;
     g.progress = Number(val) || 0;
     saveState();
+    document.querySelectorAll('[data-game-progress-text]').forEach((el) => { el.textContent = `${g.progress}%`; });
+    document.querySelectorAll('[data-game-progress-bar]').forEach((el) => { el.style.width = `${g.progress}%`; });
     logActivity('status', `Progreso de ${g.title} actualizado al ${g.progress}%`, g.id);
     notify('Progreso guardado', 'success');
     callApi('updateGameField', [g.id, { progress: g.progress }]).catch((err) => notify(err.message, 'error'));
@@ -396,33 +445,48 @@ window.PlatDex = {
     }
   },
   deleteGame(id) {
-    if (!confirm('¿Eliminar este juego de tu biblioteca?')) return;
-    state.games = state.games.filter((x) => String(x.id) !== String(id));
-    saveState({ skipCloud: true });
-    this.navigate('library');
-    notify('Juego eliminado');
-    callApi('deleteGame', [id]).catch((err) => notify(err.message, 'error'));
+    const g = getGameById(id);
+    openConfirmSheet({
+      title: '¿Eliminar videojuego?',
+      message: `Se eliminará "${g ? g.title : 'este juego'}" de tu biblioteca y de Google Sheets.`,
+      confirmLabel: 'Eliminar',
+      tone: 'danger',
+      onConfirm: () => {
+        state.games = state.games.filter((x) => String(x.id) !== String(id));
+        saveState({ skipCloud: true });
+        this.navigate('library');
+        notify('Juego eliminado');
+        callApi('deleteGame', [id]).catch((err) => notify(err.message, 'error'));
+      }
+    });
   },
 
   // Live Session Timer actions
   startSessionTimer(gameId) {
     const g = getGameById(gameId);
     if (!g) return;
-    if (state.activeSession && String(state.activeSession.gameId) !== String(g.id)) {
-      if (!confirm(`Tienes una sesión abierta en "${state.activeSession.gameTitle}". ¿Descartarla e iniciar una nueva en "${g.title}"?`)) {
-        return;
-      }
-    }
-    state.activeSession = {
-      gameId: String(g.id),
-      gameTitle: g.title,
-      startedAt: Date.now(),
-      accumulatedMs: 0,
-      running: true
+    const doStart = () => {
+      state.activeSession = {
+        gameId: String(g.id),
+        gameTitle: g.title,
+        startedAt: Date.now(),
+        accumulatedMs: 0,
+        running: true
+      };
+      saveState({ skipCloud: true });
+      renderCurrentView();
+      notify(`Cronómetro iniciado en ${g.title}`, 'success');
     };
-    saveState({ skipCloud: true });
-    renderCurrentView();
-    notify(`Cronómetro iniciado en ${g.title}`, 'success');
+    if (state.activeSession && String(state.activeSession.gameId) !== String(g.id)) {
+      openConfirmSheet({
+        title: 'Cambiar sesión activa',
+        message: `Tienes una sesión abierta en "${state.activeSession.gameTitle}". ¿Descartarla e iniciar una nueva en "${g.title}"?`,
+        confirmLabel: 'Iniciar nueva',
+        onConfirm: doStart
+      });
+      return;
+    }
+    doStart();
   },
   toggleSessionTimer() {
     const s = state.activeSession;
@@ -440,11 +504,18 @@ window.PlatDex = {
   },
   discardSessionTimer() {
     if (!state.activeSession) return;
-    if (!confirm('¿Descartar el tiempo de esta sesión sin guardarla en el Diario?')) return;
-    state.activeSession = null;
-    saveState({ skipCloud: true });
-    renderCurrentView();
-    notify('Sesión descartada');
+    openConfirmSheet({
+      title: '¿Descartar sesión?',
+      message: 'Se perderá el tiempo cronometrado sin guardarse en tu Gaming Journal.',
+      confirmLabel: 'Descartar',
+      tone: 'danger',
+      onConfirm: () => {
+        state.activeSession = null;
+        saveState({ skipCloud: true });
+        renderCurrentView();
+        notify('Sesión descartada');
+      }
+    });
   },
   openFinishSessionModal() {
     const s = state.activeSession;
@@ -523,13 +594,17 @@ window.PlatDex = {
     notify(`Sesión de ${hrs}h guardada en tu Diario`, 'success');
   },
 
-  // Trophies actions (zero-flicker search + bidirectional checklist sync)
+  // Trophies actions (zero-flicker + surgical DOM updates + undo toast)
   setTrophyFilter(key, val) {
     trophyUIState[key] = val;
     if (key === 'search') {
       if (!updateTrophyListOnly()) renderCurrentView();
       return;
     }
+    renderCurrentView();
+  },
+  toggleHideEarnedTrophies() {
+    trophyUIState.hideEarned = !trophyUIState.hideEarned;
     renderCurrentView();
   },
   clearTrophySearch() {
@@ -549,6 +624,16 @@ window.PlatDex = {
     enrichGameTrophiesWithAI(id, () => renderCurrentView());
   },
   generateTrophyListAI(id, force) {
+    const existing = state.trophiesByGame[String(id)] || [];
+    if (existing.length && force) {
+      openConfirmSheet({
+        title: '¿Regenerar lista con IA?',
+        message: 'Se conservará el estado "conseguido" de los elementos coincidentes y tus retos manuales.',
+        confirmLabel: 'Regenerar',
+        onConfirm: () => generateTrophyListWithAI(id, true, () => renderCurrentView())
+      });
+      return;
+    }
     generateTrophyListWithAI(id, Boolean(force), () => renderCurrentView());
   },
   askTrophyGuide(gameId, trophyId, force) {
@@ -556,7 +641,7 @@ window.PlatDex = {
   },
   toggleTrophyGuide(gameId, trophyId) {
     toggleTrophyGuidePanel(gameId, trophyId);
-    renderCurrentView();
+    if (!updateTrophyItemDom(gameId, trophyId)) renderCurrentView();
   },
   addTrophyToChecklist(gameId, trophyId) {
     const k = String(gameId);
@@ -639,11 +724,29 @@ window.PlatDex = {
     const list = state.trophiesByGame[String(gameId)] || [];
     const t = list.find((x) => String(x.id) === String(trophyId));
     if (!t) return;
-    t.earned = !t.earned;
+    const prevEarned = Boolean(t.earned);
+    const prevDate = t.earnedDate || '';
+    t.earned = !prevEarned;
     t.earnedDate = t.earned ? new Date().toISOString() : '';
-    syncLinkedChecklistFromTrophy(gameId, t);
+    const updatedChkIds = syncLinkedChecklistFromTrophy(gameId, t);
     recalculateGameProgressFromTrophies(gameId, true);
-    renderCurrentView();
+
+    // Surgical DOM update (no scroll jump!)
+    updateTrophyItemDom(gameId, trophyId);
+    updatedChkIds.forEach((cid) => updateChecklistItemDom(gameId, cid));
+
+    if (t.earned) {
+      notify(`✓ ${t.name}`, 'success', {
+        onUndo: () => {
+          t.earned = prevEarned;
+          t.earnedDate = prevDate;
+          const reverted = syncLinkedChecklistFromTrophy(gameId, t);
+          recalculateGameProgressFromTrophies(gameId, true);
+          updateTrophyItemDom(gameId, trophyId);
+          reverted.forEach((cid) => updateChecklistItemDom(gameId, cid));
+        }
+      });
+    }
   },
   openAddManualTrophyModal(gameId) {
     const g = getGameById(gameId);
@@ -702,9 +805,21 @@ window.PlatDex = {
   },
   deleteManualTrophy(gameId, trophyId) {
     const k = String(gameId);
-    state.trophiesByGame[k] = (state.trophiesByGame[k] || []).filter((t) => String(t.id) !== String(trophyId));
+    const list = state.trophiesByGame[k] || [];
+    const idx = list.findIndex((t) => String(t.id) === String(trophyId));
+    if (idx === -1) return;
+    const removed = list[idx];
+    list.splice(idx, 1);
     recalculateGameProgressFromTrophies(gameId, true);
     renderCurrentView();
+    notify(`Eliminado: ${removed.name}`, 'info', {
+      onUndo: () => {
+        if (!Array.isArray(state.trophiesByGame[k])) state.trophiesByGame[k] = [];
+        state.trophiesByGame[k].splice(Math.min(idx, state.trophiesByGame[k].length), 0, removed);
+        recalculateGameProgressFromTrophies(gameId, true);
+        renderCurrentView();
+      }
+    });
   },
   async analyzeMissingTrophies(gameId) {
     const g = getGameById(gameId);
@@ -726,7 +841,7 @@ window.PlatDex = {
     }
   },
 
-  // Checklist & Roadmap (with collectible counters & bidirectional trophy sync)
+  // Checklist & Roadmap (Bottom Sheet Counter Picker + Surgical DOM Updates + Undo Toast)
   setChecklistFilter(cat) {
     guideUIState.checklistFilter = cat || 'all';
     renderCurrentView();
@@ -771,10 +886,15 @@ window.PlatDex = {
     it.done = nextDone;
     it.targetCount = target;
     it.currentCount = nextDone ? target : 0;
-    const synced = syncLinkedTrophyFromChecklist(gameId, it);
+    const syncedTrophy = syncLinkedTrophyFromChecklist(gameId, it);
     saveState();
-    renderCurrentView();
-    if (synced && nextDone) notify('Trofeo vinculado marcado como conseguido', 'success');
+
+    // Surgical update (zero jump)
+    if (!updateChecklistItemDom(gameId, itemId)) renderCurrentView();
+    if (syncedTrophy) {
+      updateTrophyItemDom(gameId, syncedTrophy.id);
+      if (nextDone) notify('Trofeo vinculado marcado como conseguido', 'success');
+    }
   },
   stepChecklistCounter(gameId, itemId, delta) {
     const k = String(gameId);
@@ -788,12 +908,16 @@ window.PlatDex = {
     it.targetCount = target;
     it.currentCount = next;
     it.done = next >= target;
-    const synced = syncLinkedTrophyFromChecklist(gameId, it);
+    const syncedTrophy = syncLinkedTrophyFromChecklist(gameId, it);
     saveState();
-    renderCurrentView();
-    if (synced && it.done) notify('Meta alcanzada: trofeo vinculado completado', 'success');
+
+    if (!updateChecklistItemDom(gameId, itemId)) renderCurrentView();
+    if (syncedTrophy) {
+      updateTrophyItemDom(gameId, syncedTrophy.id);
+      if (it.done) notify('Meta alcanzada: trofeo vinculado completado', 'success');
+    }
   },
-  setChecklistCounterPrompt(gameId, itemId) {
+  openCounterSheet(gameId, itemId) {
     const k = String(gameId);
     const list = state.checklistsByGame[k];
     if (!Array.isArray(list)) return;
@@ -801,24 +925,91 @@ window.PlatDex = {
     if (!it) return;
     const target = Math.max(1, Number(it.targetCount) || 1);
     const cur = it.currentCount != null ? Number(it.currentCount) : (it.done ? target : 0);
-    const raw = prompt(`¿Cuántos llevas de "${it.text}"? (0 a ${target})`, String(cur));
-    if (raw === null) return;
-    const parsed = Math.round(Number(raw));
-    if (isNaN(parsed)) return;
-    it.targetCount = target;
-    it.currentCount = Math.max(0, Math.min(target, parsed));
-    it.done = it.currentCount >= target;
-    const synced = syncLinkedTrophyFromChecklist(gameId, it);
-    saveState();
-    renderCurrentView();
-    if (synced && it.done) notify('Meta alcanzada: trofeo vinculado completado', 'success');
+    openModal(`
+      <div class="space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Ajustar contador</p>
+            <h3 class="text-base font-bold text-[#E8F1FF] leading-snug">${esc(it.text)}</h3>
+          </div>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3] hover:text-white">✕</button>
+        </div>
+
+        <form onsubmit="PlatDex.saveCounterSheet(event, '${esc(gameId)}', '${esc(itemId)}')" class="space-y-4">
+          <div class="flex items-center justify-center gap-3 py-2">
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-1, ${target})" class="w-12 h-12 rounded-2xl bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xl font-bold text-[#E8F1FF]">&minus;</button>
+            <div class="flex items-baseline gap-1.5 bg-[#080D18] border border-[#4BA8FF]/35 rounded-2xl px-4 py-2">
+              <input type="number" inputmode="numeric" id="cs-val" min="0" max="${target}" value="${cur}" class="w-20 bg-transparent text-center font-mono text-2xl font-extrabold text-[#4BA8FF] focus:outline-none">
+              <span class="font-mono text-sm text-[#8DA4C3]">/ ${target}</span>
+            </div>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(1, ${target})" class="w-12 h-12 rounded-2xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-xl font-bold text-white">+</button>
+          </div>
+
+          <div class="grid grid-cols-5 gap-1.5 text-xs font-mono font-bold">
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-5, ${target})" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#8DA4C3] hover:text-white">-5</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(5, ${target})" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF]">+5</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(10, ${target})" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF]">+10</button>
+            <button type="button" onclick="PlatDex.setCounterSheetVal(0)" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#E45C67]/20 text-[#E45C67]">0</button>
+            <button type="button" onclick="PlatDex.setCounterSheetVal(${target})" class="py-2 rounded-xl bg-[#39C98A]/15 hover:bg-[#39C98A] text-[#39C98A] hover:text-[#080D18]">Max</button>
+          </div>
+
+          <button type="submit" class="w-full py-3 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-extrabold transition">Guardar avance</button>
+        </form>
+      </div>
+    `);
+  },
+  adjustCounterSheetVal(delta, maxVal) {
+    const inp = document.getElementById('cs-val');
+    if (!inp) return;
+    const cur = Math.round(Number(inp.value) || 0);
+    inp.value = String(Math.max(0, Math.min(maxVal, cur + Number(delta || 0))));
+  },
+  setCounterSheetVal(val) {
+    const inp = document.getElementById('cs-val');
+    if (inp) inp.value = String(val);
+  },
+  saveCounterSheet(e, gameId, itemId) {
+    e.preventDefault();
+    const k = String(gameId);
+    const list = state.checklistsByGame[k];
+    if (!Array.isArray(list)) { closeModal(); return; }
+    const it = list.find((x) => String(x.id) === String(itemId));
+    if (!it) { closeModal(); return; }
+    const target = Math.max(1, Number(it.targetCount) || 1);
+    const inp = document.getElementById('cs-val');
+    const parsed = Math.round(Number(inp && inp.value));
+    if (!isNaN(parsed)) {
+      it.targetCount = target;
+      it.currentCount = Math.max(0, Math.min(target, parsed));
+      it.done = it.currentCount >= target;
+      const syncedTrophy = syncLinkedTrophyFromChecklist(gameId, it);
+      saveState();
+      if (!updateChecklistItemDom(gameId, itemId)) renderCurrentView();
+      if (syncedTrophy) updateTrophyItemDom(gameId, syncedTrophy.id);
+    }
+    closeModal();
+  },
+  setChecklistCounterPrompt(gameId, itemId) {
+    this.openCounterSheet(gameId, itemId);
   },
   deleteChecklistItem(gameId, itemId) {
     const k = String(gameId);
-    if (!Array.isArray(state.checklistsByGame[k])) return;
-    state.checklistsByGame[k] = state.checklistsByGame[k].filter((x) => String(x.id) !== String(itemId));
+    const list = state.checklistsByGame[k];
+    if (!Array.isArray(list)) return;
+    const idx = list.findIndex((x) => String(x.id) === String(itemId));
+    if (idx === -1) return;
+    const removed = list[idx];
+    list.splice(idx, 1);
     saveState();
     renderCurrentView();
+    notify(`Tarea eliminada: ${removed.text}`, 'info', {
+      onUndo: () => {
+        if (!Array.isArray(state.checklistsByGame[k])) state.checklistsByGame[k] = [];
+        state.checklistsByGame[k].splice(Math.min(idx, state.checklistsByGame[k].length), 0, removed);
+        saveState();
+        renderCurrentView();
+      }
+    });
   },
   toggleRoadmapStep(gameId, stepId) {
     const k = String(gameId);
@@ -839,71 +1030,91 @@ window.PlatDex = {
     const g = getGameById(gameId);
     if (!g) return;
     const k = String(g.id);
-    if (force && !confirm('¿Regenerar la guía y el checklist con IA? Se conservarán tus tareas manuales y contadores coincidentes.')) {
+    const run = async () => {
+      guideUIState.loadingGuideGameId = k;
+      renderCurrentView();
+      try {
+        const res = await callApi('generarGuiaCompletaPlatinoIA', [g.id, g.title, g.platform, Boolean(force)]);
+        const guideObj = {
+          gameTitle: res.gameTitle || g.title,
+          platform: res.platform || g.platform,
+          isNintendo: Boolean(res.isNintendo),
+          overview: res.overview || {},
+          roadmap: Array.isArray(res.roadmap) ? res.roadmap : [],
+          sources: Array.isArray(res.sources) ? res.sources : [],
+          grounded: Boolean(res.grounded),
+          generatedAt: res.generatedAt || new Date().toISOString()
+        };
+        setGameGuide(k, guideObj);
+        g.briefing = guideObj.overview;
+
+        if (Array.isArray(res.checklist) && res.checklist.length) {
+          state.checklistsByGame[k] = mergeAiChecklistPreservingProgress(state.checklistsByGame[k], res.checklist);
+          setChecklistMeta(k, {
+            sources: guideObj.sources,
+            grounded: guideObj.grounded,
+            generatedAt: guideObj.generatedAt
+          });
+        }
+
+        await saveState();
+        notify('Guía real y checklist guardados (local + Drive)', 'success');
+      } catch (err) {
+        notify(err.message || 'Error generando guía completa', 'error');
+      } finally {
+        guideUIState.loadingGuideGameId = null;
+        renderCurrentView();
+      }
+    };
+
+    if (force) {
+      openConfirmSheet({
+        title: '¿Regenerar guía y checklist IA?',
+        message: 'Se conservarán tus tareas manuales y contadores de coleccionables que coincidan.',
+        confirmLabel: 'Regenerar',
+        onConfirm: run
+      });
       return;
     }
-    guideUIState.loadingGuideGameId = k;
-    renderCurrentView();
-    try {
-      const res = await callApi('generarGuiaCompletaPlatinoIA', [g.id, g.title, g.platform, Boolean(force)]);
-      const guideObj = {
-        gameTitle: res.gameTitle || g.title,
-        platform: res.platform || g.platform,
-        isNintendo: Boolean(res.isNintendo),
-        overview: res.overview || {},
-        roadmap: Array.isArray(res.roadmap) ? res.roadmap : [],
-        sources: Array.isArray(res.sources) ? res.sources : [],
-        grounded: Boolean(res.grounded),
-        generatedAt: res.generatedAt || new Date().toISOString()
-      };
-      setGameGuide(k, guideObj);
-      g.briefing = guideObj.overview;
-
-      if (Array.isArray(res.checklist) && res.checklist.length) {
-        state.checklistsByGame[k] = mergeAiChecklistPreservingProgress(state.checklistsByGame[k], res.checklist);
-        setChecklistMeta(k, {
-          sources: guideObj.sources,
-          grounded: guideObj.grounded,
-          generatedAt: guideObj.generatedAt
-        });
-      }
-
-      await saveState();
-      notify('Guía real y checklist guardados (local + Drive)', 'success');
-    } catch (err) {
-      notify(err.message || 'Error generando guía completa', 'error');
-    } finally {
-      guideUIState.loadingGuideGameId = null;
-      renderCurrentView();
-    }
+    run();
   },
   async generateChecklistAI(gameId, force) {
     const g = getGameById(gameId);
     if (!g) return;
     const k = String(g.id);
-    if (force && !confirm('¿Regenerar el checklist con IA? Se conservarán tus tareas manuales y contadores coincidentes.')) {
+    const run = async () => {
+      guideUIState.loadingChecklistGameId = k;
+      renderCurrentView();
+      try {
+        const res = await callApi('generarChecklistPlatinoIA', [g.title, g.platform]);
+        const items = (res && Array.isArray(res.items)) ? res.items : [];
+        if (!items.length) throw new Error('No se obtuvieron elementos para el checklist.');
+        state.checklistsByGame[k] = mergeAiChecklistPreservingProgress(state.checklistsByGame[k], items);
+        setChecklistMeta(k, {
+          sources: res.sources || [],
+          grounded: Boolean(res.grounded),
+          generatedAt: res.generatedAt || new Date().toISOString()
+        });
+        await saveState();
+        notify(`Checklist real guardado (${items.length} objetivos)`, 'success');
+      } catch (err) {
+        notify(err.message || 'Error generando checklist', 'error');
+      } finally {
+        guideUIState.loadingChecklistGameId = null;
+        renderCurrentView();
+      }
+    };
+
+    if (force) {
+      openConfirmSheet({
+        title: '¿Regenerar checklist con IA?',
+        message: 'Se conservarán tus tareas manuales y contadores coincidentes.',
+        confirmLabel: 'Regenerar',
+        onConfirm: run
+      });
       return;
     }
-    guideUIState.loadingChecklistGameId = k;
-    renderCurrentView();
-    try {
-      const res = await callApi('generarChecklistPlatinoIA', [g.title, g.platform]);
-      const items = (res && Array.isArray(res.items)) ? res.items : [];
-      if (!items.length) throw new Error('No se obtuvieron elementos para el checklist.');
-      state.checklistsByGame[k] = mergeAiChecklistPreservingProgress(state.checklistsByGame[k], items);
-      setChecklistMeta(k, {
-        sources: res.sources || [],
-        grounded: Boolean(res.grounded),
-        generatedAt: res.generatedAt || new Date().toISOString()
-      });
-      await saveState();
-      notify(`Checklist real guardado (${items.length} objetivos)`, 'success');
-    } catch (err) {
-      notify(err.message || 'Error generando checklist', 'error');
-    } finally {
-      guideUIState.loadingChecklistGameId = null;
-      renderCurrentView();
-    }
+    run();
   },
   async generateBriefing(gameId, force) {
     const g = getGameById(gameId);
@@ -997,9 +1208,14 @@ window.PlatDex = {
     renderCurrentView();
   },
   deleteGoal(id) {
-    state.goals = state.goals.filter((x) => x.id !== id);
+    const idx = state.goals.findIndex((x) => x.id === id);
+    if (idx === -1) return;
+    const removed = state.goals.splice(idx, 1)[0];
     saveState();
     renderCurrentView();
+    notify(`Objetivo eliminado: ${removed.title}`, 'info', {
+      onUndo: () => { state.goals.splice(idx, 0, removed); saveState(); renderCurrentView(); }
+    });
   },
 
   // Wishlist, Physical, Journal, Collections
@@ -1049,8 +1265,13 @@ window.PlatDex = {
     saveState(); renderCurrentView(); notify('Movido al historial de compras', 'success');
   },
   deleteWishlist(id) {
-    state.wishlist = state.wishlist.filter((x) => x.id !== id);
+    const idx = state.wishlist.findIndex((x) => x.id === id);
+    if (idx === -1) return;
+    const removed = state.wishlist.splice(idx, 1)[0];
     saveState(); renderCurrentView();
+    notify(`Quitado de Wishlist: ${removed.title}`, 'info', {
+      onUndo: () => { state.wishlist.splice(idx, 0, removed); saveState(); renderCurrentView(); }
+    });
   },
 
   openAddPhysicalModal() {
@@ -1100,8 +1321,13 @@ window.PlatDex = {
     saveState(); closeModal(); renderCurrentView(); notify('Añadido a colección física', 'success');
   },
   deletePhysical(id) {
-    state.physical = state.physical.filter((x) => x.id !== id);
+    const idx = state.physical.findIndex((x) => x.id === id);
+    if (idx === -1) return;
+    const removed = state.physical.splice(idx, 1)[0];
     saveState(); renderCurrentView();
+    notify(`Eliminado de físicos: ${removed.title}`, 'info', {
+      onUndo: () => { state.physical.splice(idx, 0, removed); saveState(); renderCurrentView(); }
+    });
   },
 
   addJournalEntry(e, gameId) {
@@ -1136,8 +1362,13 @@ window.PlatDex = {
     saveState(); renderCurrentView(); notify('Sesión guardada', 'success');
   },
   deleteJournalEntry(id) {
-    state.journal = state.journal.filter((x) => x.id !== id);
+    const idx = state.journal.findIndex((x) => x.id === id);
+    if (idx === -1) return;
+    const removed = state.journal.splice(idx, 1)[0];
     saveState(); renderCurrentView();
+    notify('Sesión eliminada', 'info', {
+      onUndo: () => { state.journal.splice(idx, 0, removed); saveState(); renderCurrentView(); }
+    });
   },
 
   openAddCollectionModal() {
@@ -1193,8 +1424,13 @@ window.PlatDex = {
     saveState(); closeModal(); renderCurrentView();
   },
   deleteCollection(colId) {
-    state.collections = state.collections.filter((c) => c.id !== colId);
+    const idx = state.collections.findIndex((c) => c.id === colId);
+    if (idx === -1) return;
+    const removed = state.collections.splice(idx, 1)[0];
     saveState(); renderCurrentView();
+    notify(`Colección eliminada: ${removed.name}`, 'info', {
+      onUndo: () => { state.collections.splice(idx, 0, removed); saveState(); renderCurrentView(); }
+    });
   },
 
   // Stats / Rankings / Tools
@@ -1299,20 +1535,23 @@ window.PlatDex = {
       notify(err.message || 'No se pudo subir a Google Drive', 'error');
     }
   },
-  async pullCloudNow() {
-    if (!confirm('¿Descargar el estado guardado en Google Drive y reemplazar los datos locales de este dispositivo?')) return;
-    notify('Descargando datos desde Google Drive...');
-    try {
-      const res = await pullCloudStateIfNewer(0, true);
-      renderCurrentView();
-      if (res.action === 'pulled') {
-        notify('Datos restaurados desde Google Drive', 'success');
-      } else {
-        notify('Aún no había archivo de nube en Google Drive');
+  pullCloudNow() {
+    openConfirmSheet({
+      title: 'Traer versión de Google Drive',
+      message: 'Se descargará el estado guardado en PlatDex_CloudState.json y reemplazará los datos locales de este dispositivo.',
+      confirmLabel: 'Descargar ahora',
+      onConfirm: async () => {
+        notify('Descargando datos desde Google Drive...');
+        try {
+          const res = await pullCloudStateIfNewer(0, true);
+          renderCurrentView();
+          if (res.action === 'pulled') notify('Datos restaurados desde Google Drive', 'success');
+          else notify('Aún no había archivo de nube en Google Drive');
+        } catch (err) {
+          notify(err.message || 'Error descargando de Google Drive', 'error');
+        }
       }
-    } catch (err) {
-      notify(err.message || 'Error descargando de Google Drive', 'error');
-    }
+    });
   },
   exportBackup() {
     const blob = new Blob([exportBackupJson()], { type: 'application/json' });

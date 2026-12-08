@@ -1,4 +1,4 @@
-const CACHE_NAME = 'platdex-shell-v2.3';
+const CACHE_NAME = 'platdex-shell-v2.4';
 
 const APP_SHELL = [
   './',
@@ -45,12 +45,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-
-  // No interceptar Google Apps Script ni APIs externas dinámicas
   if (url.origin !== self.location.origin) return;
 
-  // Estrategia Network-First: siempre trae la versión más nueva de GitHub Pages
-  // y usa caché automáticamente si no hay señal
   event.respondWith(
     fetch(req)
       .then((res) => {

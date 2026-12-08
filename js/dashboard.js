@@ -4,6 +4,10 @@ import {
 } from './store.js';
 import { esc, renderCover, posterCard, statusBadge, platformBadge, formatShortDate, cleanCoverUrl } from './ui.js';
 
+export const dashboardUI = {
+  featuredId: null
+};
+
 export function renderDashboard() {
   const stats = getPlayerStats();
   const now = new Date();
@@ -14,8 +18,20 @@ export function renderDashboard() {
   const playing = state.games.filter((g) => g.status === 'Jugando');
   const started = state.games.filter((g) => g.status === 'Pendiente' && Number(g.progress) > 0)
     .sort((a, b) => (Number(b.progress) || 0) - (Number(a.progress) || 0));
-  const featured = playing[0] || started[0] || state.games[0] || null;
+
+  let featured = null;
+  if (dashboardUI.featuredId) {
+    featured = playing.find((g) => String(g.id) === String(dashboardUI.featuredId)) || null;
+  }
+  if (!featured) featured = playing[0] || started[0] || state.games[0] || null;
+  const otherPlaying = featured ? playing.filter((g) => String(g.id) !== String(featured.id)) : [];
   const activeSession = state.activeSession;
+
+  // Juegos a punto de caer (70%-99% sin terminar)
+  const almostDone = state.games
+    .filter((g) => g.status !== 'Platinado' && g.status !== '100% Completado' && g.status !== 'Abandonado' && Number(g.progress) >= 70 && Number(g.progress) < 100)
+    .sort((a, b) => Number(b.progress) - Number(a.progress))
+    .slice(0, 4);
 
   const latestPlats = state.games
     .filter((g) => g.status === 'Platinado' || (isNintendo(g) && g.status === '100% Completado'))
@@ -30,7 +46,7 @@ export function renderDashboard() {
   const recentActivity = state.activity.slice(0, 6);
 
   return `
-    <div class="space-y-7">
+    <div class="space-y-6">
       <!-- Welcome Header + Player Level -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -73,15 +89,15 @@ export function renderDashboard() {
         </div>
       ` : ''}
 
-      <!-- Featured Game Hero Card -->
-      ${featured ? renderFeaturedHero(featured) : `
+      <!-- Featured Game Hero Card (with quick switcher when multiple games are Jugando) -->
+      ${featured ? renderFeaturedHero(featured, playing) : `
         <div class="pd-card p-8 text-center">
           <p class="text-sm text-[#8DA4C3]">Aún no tienes juegos registrados. Usa el botón <b>+ Agregar juego</b> o <b>Sync PSN</b>.</p>
         </div>
       `}
 
-      <!-- Active Playing Strip (PS5 + Switch simultáneos) -->
-      ${playing.length > 0 ? renderActivePlayingStrip(playing) : ''}
+      <!-- Remaining Active Playing Games (never duplicates the Hero!) -->
+      ${otherPlaying.length > 0 ? renderActivePlayingStrip(otherPlaying) : ''}
 
       <!-- Quick Stats Grid -->
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
@@ -94,11 +110,32 @@ export function renderDashboard() {
         ${statTile('Abandonados', stats.abandoned, 'text-[#E45C67]', "PlatDex.openLibraryWithStatus('Abandonado')")}
       </div>
 
+      ${almostDone.length ? `
+        <div class="pd-card p-4 sm:p-5 space-y-3 border-[#E7B957]/25">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-[#E7B957]">A punto de caer (70% – 99%)</p>
+              <h2 class="text-sm font-bold text-[#E8F1FF]">Platinos y 100% casi listos para rematar</h2>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            ${almostDone.map((g) => `
+              <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="p-3 rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.07] flex items-center gap-3 text-left transition">
+                <div class="w-10 aspect-[2/3] rounded overflow-hidden shrink-0 border border-white/10">${renderCover(g, 'w-full h-full')}</div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-bold text-[#E8F1FF] truncate">${esc(g.title)}</p>
+                  <p class="text-[10px] font-mono text-[#E7B957] mt-0.5">${g.progress}% · ${esc(g.platform)}</p>
+                  <div class="mt-1.5 h-1 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-[#E7B957]" style="width:${g.progress}%"></div></div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
       <!-- Main Split: Latest Platinums + Goals & Activity -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Left 2 cols -->
         <div class="lg:col-span-2 space-y-6">
-          <!-- Latest Platinums -->
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <div>
@@ -114,7 +151,6 @@ export function renderDashboard() {
             ` : `<div class="pd-card p-6 text-xs text-[#8DA4C3]">Todavía no hay platinos o juegos al 100% registrados.</div>`}
           </div>
 
-          <!-- Quick AI Copilot Banner -->
           <div class="pd-card-elevated p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#0070D1]/35">
             <div class="space-y-1">
               <span class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Copiloto IA · Gemini</span>
@@ -125,9 +161,7 @@ export function renderDashboard() {
           </div>
         </div>
 
-        <!-- Right col: Goals + Activity -->
         <div class="space-y-6">
-          <!-- Upcoming Goals -->
           <div class="pd-card p-5 space-y-4">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-bold text-[#E8F1FF]">Próximos objetivos</h2>
@@ -152,7 +186,6 @@ export function renderDashboard() {
             `}
           </div>
 
-          <!-- Recent Activity -->
           <div class="pd-card p-5 space-y-3.5">
             <h2 class="text-sm font-bold text-[#E8F1FF]">Actividad reciente</h2>
             ${recentActivity.length ? `
@@ -175,18 +208,15 @@ export function renderDashboard() {
   `;
 }
 
-function renderActivePlayingStrip(playing) {
+function renderActivePlayingStrip(otherPlaying) {
   return `
-    <div class="space-y-3">
+    <div class="space-y-2.5">
       <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-base font-bold text-[#E8F1FF]">Jugando ahora (${playing.length})</h2>
-          <p class="text-xs text-[#8DA4C3]">Salto directo a trofeos, contadores y guía de tus partidas activas</p>
-        </div>
+        <h2 class="text-sm font-bold text-[#E8F1FF]">También estás jugando (${otherPlaying.length})</h2>
         <button type="button" onclick="PlatDex.openLibraryWithStatus('Jugando')" class="text-xs font-semibold text-[#4BA8FF] hover:underline">Ver todos &rarr;</button>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-        ${playing.slice(0, 6).map((g) => {
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        ${otherPlaying.slice(0, 6).map((g) => {
           const key = String(g.id);
           const isSw = isNintendo(g);
           const prog = Number(g.progress) || 0;
@@ -195,13 +225,13 @@ function renderActivePlayingStrip(playing) {
           const tr = state.trophiesByGame[key] || [];
           const trDone = tr.filter((t) => t.earned).length;
           return `
-            <div class="pd-card p-3.5 flex items-center gap-3.5 hover:border-[#4BA8FF]/35 transition">
-              <div onclick="PlatDex.openGame('${esc(g.id)}')" class="w-14 aspect-[2/3] rounded-lg overflow-hidden shrink-0 border border-white/10 cursor-pointer">
+            <div class="pd-card p-3 flex items-center gap-3 hover:border-[#4BA8FF]/35 transition">
+              <div onclick="PlatDex.openGame('${esc(g.id)}')" class="w-12 aspect-[2/3] rounded-lg overflow-hidden shrink-0 border border-white/10 cursor-pointer">
                 ${renderCover(g, 'w-full h-full')}
               </div>
-              <div class="min-w-0 flex-1 space-y-2">
+              <div class="min-w-0 flex-1 space-y-1.5">
                 <div class="flex items-start justify-between gap-2">
-                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="text-xs sm:text-sm font-bold text-[#E8F1FF] hover:text-[#4BA8FF] truncate text-left">${esc(g.title)}</button>
+                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="text-xs font-bold text-[#E8F1FF] hover:text-[#4BA8FF] truncate text-left">${esc(g.title)}</button>
                   ${platformBadge(g.platform)}
                 </div>
                 <div class="flex items-center gap-2 text-[10px] font-mono text-[#8DA4C3]">
@@ -209,13 +239,10 @@ function renderActivePlayingStrip(playing) {
                   ${tr.length ? `<span>· ${trDone}/${tr.length} ${isSw ? 'hitos' : 'trof.'}</span>` : ''}
                   ${chk.length ? `<span>· ${chkDone}/${chk.length} chk</span>` : ''}
                 </div>
-                <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div class="bar-fill h-full ${prog >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${prog}%"></div>
-                </div>
-                <div class="flex flex-wrap gap-1.5 pt-0.5">
-                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="px-2 py-1 rounded-md bg-[#101A2B] hover:bg-[#0070D1] text-[10px] font-bold text-[#E8F1FF] border border-white/[0.08] transition">${isSw ? 'Hitos' : 'Trofeos'}</button>
-                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'checklist')" class="px-2 py-1 rounded-md bg-[#101A2B] hover:bg-[#0070D1] text-[10px] font-bold text-[#E8F1FF] border border-white/[0.08] transition">Checklist</button>
-                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'guide')" class="px-2 py-1 rounded-md bg-[#101A2B] hover:bg-[#0070D1] text-[10px] font-bold text-[#4BA8FF] hover:text-white border border-[#4BA8FF]/25 transition">Guía</button>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="px-2 py-0.5 rounded-md bg-[#101A2B] hover:bg-[#0070D1] text-[10px] font-bold text-[#E8F1FF] border border-white/[0.08] transition">${isSw ? 'Hitos' : 'Trofeos'}</button>
+                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'checklist')" class="px-2 py-0.5 rounded-md bg-[#101A2B] hover:bg-[#0070D1] text-[10px] font-bold text-[#E8F1FF] border border-white/[0.08] transition">Checklist</button>
+                  <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'guide')" class="px-2 py-0.5 rounded-md bg-[#101A2B] hover:bg-[#0070D1] text-[10px] font-bold text-[#4BA8FF] hover:text-white border border-[#4BA8FF]/25 transition">Guía</button>
                 </div>
               </div>
             </div>
@@ -233,21 +260,35 @@ function statTile(label, value, colorCls, onclickStr) {
   </button>`;
 }
 
-function renderFeaturedHero(g) {
+function renderFeaturedHero(g, playingList) {
   const coverUrl = cleanCoverUrl(g);
   const meta = getGameMeta(g.id);
   const prog = Number(g.progress) || 0;
+  const isSw = isNintendo(g);
   const tList = state.trophiesByGame[String(g.id)] || [];
   const tEarned = tList.filter((t) => t.earned).length;
-  const trophyText = tList.length ? `${tEarned}/${tList.length} ${isNintendo(g) ? 'hitos' : 'trofeos'}` : `${g.duration || 0}h estimadas`;
+  const trophyText = tList.length ? `${tEarned}/${tList.length} ${isSw ? 'hitos' : 'trofeos'}` : `${g.duration || 0}h estimadas`;
+  const borderAccent = isSw ? 'border-[#E45C67]/30' : 'border-[#4BA8FF]/25';
 
   return `
-    <div class="relative rounded-2xl overflow-hidden border border-white/[0.1] bg-[#101A2B] min-h-[240px] flex items-end shadow-2xl">
+    <div class="relative rounded-2xl overflow-hidden border ${borderAccent} bg-[#101A2B] min-h-[225px] flex flex-col justify-between shadow-2xl">
       ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-30 blur-xl scale-110" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
-      <div class="absolute inset-0 bg-gradient-to-r from-[#080D18] via-[#080D18]/80 to-[#080D18]/30"></div>
-      <div class="relative z-10 w-full p-5 md:p-7 flex flex-col sm:flex-row sm:items-end justify-between gap-5">
-        <div class="flex items-end gap-5 min-w-0">
-          <div class="hidden sm:block w-28 md:w-32 aspect-[2/3] rounded-xl overflow-hidden border border-white/15 shadow-2xl shrink-0">
+      <div class="absolute inset-0 bg-gradient-to-r from-[#080D18] via-[#080D18]/80 to-[#080D18]/35"></div>
+
+      ${playingList.length > 1 ? `
+        <div class="relative z-10 px-5 pt-3.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#8DA4C3] shrink-0 mr-1">Activos:</span>
+          ${playingList.slice(0, 6).map((pg) => `
+            <button type="button" onclick="PlatDex.setDashboardFeatured('${esc(pg.id)}')" class="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${String(pg.id) === String(g.id) ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#080D18]/65 border-white/10 text-[#8DA4C3] hover:text-white'}">
+              ${esc(pg.title)}
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <div class="relative z-10 w-full p-5 md:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4 mt-auto">
+        <div class="flex items-end gap-4 md:gap-5 min-w-0">
+          <div onclick="PlatDex.openGame('${esc(g.id)}')" class="hidden sm:block w-24 md:w-28 aspect-[2/3] rounded-xl overflow-hidden border border-white/15 shadow-2xl shrink-0 cursor-pointer">
             ${renderCover(g, 'w-full h-full')}
           </div>
           <div class="min-w-0 space-y-2">
@@ -256,9 +297,9 @@ function renderFeaturedHero(g) {
               ${platformBadge(g.platform)}
               ${statusBadge(g.status)}
             </div>
-            <h2 class="text-xl md:text-3xl font-extrabold text-[#E8F1FF] tracking-tight line-clamp-2">${esc(g.title)}</h2>
+            <h2 onclick="PlatDex.openGame('${esc(g.id)}')" class="text-xl md:text-3xl font-extrabold text-[#E8F1FF] tracking-tight line-clamp-2 cursor-pointer hover:text-[#4BA8FF] transition">${esc(g.title)}</h2>
             <p class="text-xs text-[#8DA4C3] font-mono">${trophyText} · Dificultad ${g.difficulty || '-'}/10${meta.hoursPlayed ? ` · ${meta.hoursPlayed}h jugadas` : ''}</p>
-            <div class="flex items-center gap-3 max-w-sm pt-1">
+            <div class="flex items-center gap-3 max-w-sm pt-0.5">
               <div class="flex-1 h-2 rounded-full bg-white/10 overflow-hidden">
                 <div class="bar-fill h-full ${prog >= 100 ? 'bg-[#39C98A]' : 'bg-[#4BA8FF]'}" style="width:${prog}%"></div>
               </div>
@@ -267,7 +308,7 @@ function renderFeaturedHero(g) {
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="px-4 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition shadow-lg shadow-[#0070D1]/25">${isNintendo(g) ? 'Hitos 100%' : 'Trofeos'}</button>
+          <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="px-4 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition shadow-lg shadow-[#0070D1]/25">${isSw ? 'Hitos 100%' : 'Trofeos'}</button>
           <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'checklist')" class="px-4 py-2.5 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF] text-xs font-semibold border border-white/10 transition">Checklist</button>
           <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'guide')" class="px-4 py-2.5 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#4BA8FF] text-xs font-semibold border border-[#4BA8FF]/30 transition">Guía IA</button>
         </div>

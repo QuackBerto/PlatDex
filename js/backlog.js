@@ -3,6 +3,17 @@ import { esc, posterCard } from './ui.js';
 
 export const backlogUI = { tab: 'pending' };
 
+function renderBacklogHubNav(active) {
+  return `
+    <div class="pd-subtabs no-scrollbar">
+      <button type="button" onclick="PlatDex.navigate('backlog')" class="pd-subtab ${active === 'backlog' ? 'is-active' : ''}">Backlog inteligente</button>
+      <button type="button" onclick="PlatDex.navigate('planner')" class="pd-subtab ${active === 'planner' ? 'is-active' : ''}">Planificador y Ruleta</button>
+      <button type="button" onclick="PlatDex.navigate('goals')" class="pd-subtab ${active === 'goals' ? 'is-active' : ''}">Objetivos (${state.goals.length})</button>
+    </div>
+  `;
+}
+
+
 export function renderBacklog() {
   const pending = state.games.filter((g) => g.status === 'Pendiente' || g.status === 'En pausa');
   const started = state.games.filter((g) => (g.status === 'Pendiente' || g.status === 'Jugando' || g.status === 'En pausa') && Number(g.progress) > 0 && Number(g.progress) < 100)
@@ -47,6 +58,7 @@ export function renderBacklog() {
 
   return `
     <div class="space-y-6">
+      ${renderBacklogHubNav('backlog')}
       <div>
         <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Backlog inteligente</h1>
         <p class="text-xs text-[#8DA4C3] mt-0.5">Organiza tus juegos pendientes y calcula cuánto tiempo necesitas para despejar tu cola</p>
@@ -104,6 +116,7 @@ export function renderBacklog() {
 export function renderGoals() {
   return `
     <div class="space-y-6">
+      ${renderBacklogHubNav('goals')}
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-2xl font-extrabold text-[#E8F1FF]">Objetivos personales</h1>

@@ -1,4 +1,4 @@
-/* PLATDEX — Design System (PS5 + Steam + Letterboxd) */
+/* PLATDEX — Design System v2.4 (PS5 + Steam + Letterboxd + iOS Native feel) */
 :root {
   --bg-main: #080D18;
   --bg-sidebar: #101A2B;
@@ -125,6 +125,36 @@ html, body {
   background: rgba(0, 112, 209, 0.16);
 }
 
+/* iOS Bottom Sheet Animation */
+@keyframes sheetSlideUp {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pd-sheet {
+  animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 640px) {
+  .pd-sheet { padding-bottom: 1.5rem; }
+}
+
+/* Sticky Mini Game Header (appears on scroll) */
+.game-sticky-bar {
+  position: sticky;
+  top: 61px;
+  z-index: 25;
+  background: rgba(16, 26, 43, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 1rem;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.game-sticky-bar.is-hidden {
+  display: none;
+}
+
 /* Cards */
 .pd-card {
   background: var(--bg-card);
@@ -135,6 +165,34 @@ html, body {
   background: var(--bg-elevated);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 1rem;
+}
+
+/* Section Sub-Tabs (Unified Hub Navigation) */
+.pd-subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.85rem;
+  background: #101A2B;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+  max-width: 100%;
+}
+.pd-subtab {
+  flex-shrink: 0;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  transition: all 0.18s ease;
+}
+.pd-subtab:hover { color: #ffffff; }
+.pd-subtab.is-active {
+  background: var(--blue-primary);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 112, 209, 0.35);
 }
 
 /* Cover Poster Card (Letterboxd / PS5 feel) */
@@ -257,10 +315,10 @@ input[type=range]::-webkit-slider-thumb {
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.animate-fade { animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-fade { animation: fadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* Progress bar smooth transition */
-.bar-fill { transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+.bar-fill { transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
