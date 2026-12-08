@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.4';
+export const APP_VERSION = '2.5';
 
 export const API_URL = 'https://script.google.com/macros/s/AKfycbzBXQnyg0p0FShNtsG9YUWHNWI8SfVuLbypxJO_yxUcZw6ELPL-cD0R2brV5zGUYFqw0Q/exec';
 
@@ -58,6 +58,7 @@ export const NAV_GROUPS = [
     title: 'Análisis y Herramientas',
     items: [
       { id: 'stats', label: 'Estadísticas', icon: 'chart', match: ['stats', 'rankings', 'wrapped'] },
+      { id: 'youtube', label: 'Radar YouTube', icon: 'video', match: ['youtube'] },
       { id: 'ai', label: 'Copiloto IA', icon: 'cpu', match: ['ai'] },
       { id: 'settings', label: 'Configuración', icon: 'settings', match: ['settings'] }
     ]

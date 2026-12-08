@@ -22,6 +22,7 @@ import { backlogUI, renderBacklog, renderGoals } from './backlog.js';
 import { renderWishlist, renderPhysical, renderJournal, renderCollections } from './collections.js';
 import { renderStats, mountStatsCharts, destroyCharts, rankingsUI, renderRankings, renderWrapped } from './stats.js';
 import { toolsUI, renderAiCopilot, renderPlanner, renderSettings } from './tools.js';
+import { ytUI, renderYouTubeHub, getArenaFilteredPool } from './youtube.js';
 
 let coversRunning = false;
 let sessionTickerId = null;
@@ -94,6 +95,7 @@ function renderCurrentView() {
     case 'stats': html = renderStats(); break;
     case 'rankings': html = renderRankings(); break;
     case 'wrapped': html = renderWrapped(); break;
+    case 'youtube': html = renderYouTubeHub(); break;
     case 'ai': html = renderAiCopilot(); break;
     case 'planner': html = renderPlanner(); break;
     case 'settings': html = renderSettings(); break;
@@ -231,6 +233,18 @@ window.PlatDex = {
   setDashboardFeatured(id) {
     dashboardUI.featuredId = String(id);
     renderCurrentView();
+  },
+
+  setDashboardConquestTab(eco) {
+    dashboardUI.conquestTab = eco === 'Switch' ? 'Switch' : 'PS';
+    renderCurrentView();
+  },
+
+  openTrophyRoomEco(eco) {
+    state.trophyRoomFilter.eco = eco === 'Switch' ? 'Switch' : 'PS';
+    state.trophyRoomFilter.year = 'all';
+    state.trophyRoomFilter.search = '';
+    this.navigate('trophy-room');
   },
 
   openActivePlayingGame() {
@@ -1137,6 +1151,9 @@ window.PlatDex = {
   setTrophyRoomMode(mode) { state.trophyRoomMode = mode; renderCurrentView(); },
   setTrophyRoomFilter(k, v) {
     state.trophyRoomFilter[k] = v;
+    if (k === 'eco') {
+      state.trophyRoomFilter.year = 'all';
+    }
     if (k === 'search') {
       if (!updateTrophyRoomListOnly()) renderCurrentView();
       return;
@@ -1433,6 +1450,206 @@ window.PlatDex = {
     });
   },
 
+  // YouTube Radar, Evaluator, Formats & Arena (Torneo 1v1 + Ruleta Pro + Modo Grabación)
+  ytSetTab(tab) {
+    ytUI.tab = tab;
+    if (tab !== 'arena') ytUI.cleanMode = false;
+    renderCurrentView();
+  },
+  ytSetEco(eco) {
+    ytUI.eco = eco;
+    renderCurrentView();
+  },
+  async ytScanRadar() {
+    if (ytUI.loadingRadar) return;
+    ytUI.loadingRadar = true;
+    renderCurrentView();
+    try {
+      const res = await callApi('analizarPotencialYouTubeIA', [ytUI.eco]);
+      if (!state.ytRadarCache || typeof state.ytRadarCache !== 'object') state.ytRadarCache = {};
+      state.ytRadarCache[ytUI.eco] = res;
+      await saveState();
+      notify('Radar YouTube actualizado con tendencias reales', 'success');
+    } catch (err) {
+      notify(err.message || 'No se pudo escanear el potencial de YouTube', 'error');
+    } finally {
+      ytUI.loadingRadar = false;
+      renderCurrentView();
+    }
+  },
+  ytSetEvalMode(mode) {
+    ytUI.evalMode = mode === 'custom' ? 'custom' : 'library';
+    renderCurrentView();
+  },
+  ytSetEvalGameId(id) {
+    ytUI.evalGameId = String(id || '');
+  },
+  ytEvaluateFromLibrary(gameId) {
+    ytUI.tab = 'eval';
+    ytUI.evalMode = 'library';
+    ytUI.evalGameId = String(gameId);
+    state.currentView = 'youtube';
+    renderCurrentView();
+    this.ytRunEvaluation();
+  },
+  ytOpenSavedEval(idx) {
+    const list = Array.isArray(state.ytEvalCache) ? state.ytEvalCache : [];
+    if (list[idx]) {
+      ytUI.activeEvalResult = list[idx];
+      renderCurrentView();
+    }
+  },
+  async ytRunEvaluation(e) {
+    if (e) e.preventDefault();
+    if (ytUI.loadingEval) return;
+
+    let title = '';
+    let platform = 'PS5';
+    let gameContext = null;
+
+    if (ytUI.evalMode === 'library') {
+      const sel = document.getElementById('yt-eval-select');
+      const gid = (sel && sel.value) || ytUI.evalGameId;
+      const g = getGameById(gid);
+      if (!g) return notify('Selecciona un juego de tu biblioteca', 'error');
+      ytUI.evalGameId = String(g.id);
+      title = g.title;
+      platform = g.platform;
+      gameContext = { id: g.id, status: g.status, progress: g.progress, duration: g.duration, difficulty: g.difficulty, alerts: g.alerts };
+    } else {
+      const inp = document.getElementById('yt-eval-title');
+      const platSel = document.getElementById('yt-eval-platform');
+      title = ((inp && inp.value) || ytUI.evalCustomTitle || '').trim();
+      platform = (platSel && platSel.value) || ytUI.evalCustomPlatform || 'PS5';
+      if (!title) return notify('Escribe el nombre del juego', 'error');
+      ytUI.evalCustomTitle = title;
+      ytUI.evalCustomPlatform = platform;
+    }
+
+    ytUI.loadingEval = true;
+    renderCurrentView();
+    try {
+      const res = await callApi('evaluarJuegoParaVideoIA', [title, platform, gameContext]);
+      ytUI.activeEvalResult = res;
+      if (!Array.isArray(state.ytEvalCache)) state.ytEvalCache = [];
+      state.ytEvalCache = [
+        res,
+        ...state.ytEvalCache.filter((x) => !(String(x.title).toLowerCase() === String(res.title).toLowerCase() && x.platform === res.platform))
+      ].slice(0, 15);
+      await saveState();
+      notify(`Evaluación lista: ${res.verdict} (${res.score}/10)`, 'success');
+    } catch (err) {
+      notify(err.message || 'Error evaluando el juego para YouTube', 'error');
+    } finally {
+      ytUI.loadingEval = false;
+      renderCurrentView();
+    }
+  },
+  async ytGenerateFormatsAI() {
+    if (ytUI.loadingFormats) return;
+    ytUI.loadingFormats = true;
+    renderCurrentView();
+    try {
+      const res = await callApi('generarRetosYouTubeIA', [ytUI.eco]);
+      if (!state.ytFormatsCache || typeof state.ytFormatsCache !== 'object') state.ytFormatsCache = {};
+      state.ytFormatsCache[ytUI.eco] = res;
+      await saveState();
+      notify(`Generados ${(res.challenges || []).length} formatos de video`, 'success');
+    } catch (err) {
+      notify(err.message || 'Error generando retos temáticos', 'error');
+    } finally {
+      ytUI.loadingFormats = false;
+      renderCurrentView();
+    }
+  },
+  ytSetArenaMode(mode) {
+    ytUI.arenaMode = mode === 'roulette' ? 'roulette' : 'tournament';
+    renderCurrentView();
+  },
+  ytSetArenaFilter(f) {
+    ytUI.arenaFilter = f;
+    ytUI.tournament = null;
+    ytUI.rouletteWinnerId = null;
+    ytUI.roulettePreviewId = null;
+    renderCurrentView();
+  },
+  ytToggleCleanMode(open) {
+    ytUI.cleanMode = Boolean(open);
+    if (ytUI.cleanMode) {
+      state.currentView = 'youtube';
+      ytUI.tab = 'arena';
+    }
+    renderCurrentView();
+  },
+  ytStartTournament() {
+    const pool = getArenaFilteredPool();
+    if (pool.length < 4) {
+      return notify('Necesitas al menos 4 juegos en este filtro para iniciar el torneo', 'error');
+    }
+    const size = pool.length >= 8 ? 8 : 4;
+    const shuffled = pool.slice().sort(() => Math.random() - 0.5).slice(0, size);
+    const pairs = [];
+    for (let i = 0; i < shuffled.length; i += 2) {
+      pairs.push([String(shuffled[i].id), String(shuffled[i + 1].id)]);
+    }
+    ytUI.tournament = {
+      size,
+      pairs,
+      matchIndex: 0,
+      nextRound: [],
+      winnerId: null
+    };
+    renderCurrentView();
+  },
+  ytPickTournamentWinner(gameId) {
+    const t = ytUI.tournament;
+    if (!t || t.winnerId) return;
+    t.nextRound.push(String(gameId));
+    if (t.matchIndex + 1 < t.pairs.length) {
+      t.matchIndex++;
+    } else if (t.nextRound.length === 1) {
+      t.winnerId = t.nextRound[0];
+      const champ = getGameById(t.winnerId);
+      celebrate(Boolean(champ && isNintendo(champ)));
+    } else {
+      const nextPairs = [];
+      for (let i = 0; i < t.nextRound.length; i += 2) {
+        nextPairs.push([t.nextRound[i], t.nextRound[i + 1]]);
+      }
+      t.pairs = nextPairs;
+      t.matchIndex = 0;
+      t.nextRound = [];
+    }
+    renderCurrentView();
+  },
+  ytSpinRoulette() {
+    if (ytUI.rouletteSpinning) return;
+    const pool = getArenaFilteredPool();
+    if (!pool.length) return notify('No hay juegos disponibles en este filtro', 'error');
+
+    ytUI.rouletteSpinning = true;
+    ytUI.rouletteWinnerId = null;
+    const totalTicks = 18;
+    let tick = 0;
+
+    const step = () => {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      ytUI.roulettePreviewId = String(pick.id);
+      tick++;
+      if (tick >= totalTicks) {
+        ytUI.rouletteSpinning = false;
+        ytUI.rouletteWinnerId = String(pick.id);
+        renderCurrentView();
+        celebrate(isNintendo(pick));
+        return;
+      }
+      renderCurrentView();
+      const delay = 65 + Math.round((tick * tick) * 1.15);
+      setTimeout(step, delay);
+    };
+    step();
+  },
+
   // Stats / Rankings / Tools
   setRankingCategory(cat) { rankingsUI.category = cat; renderCurrentView(); },
   setAiMode(m) { toolsUI.aiMode = m; renderCurrentView(); },
@@ -1678,6 +1895,13 @@ document.addEventListener('click', (e) => {
   const box = document.getElementById('global-search-results');
   if (box && gs && !gs.contains(e.target) && !box.contains(e.target)) {
     box.classList.add('hidden');
+  }
+});
+
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && ytUI.cleanMode) {
+    window.PlatDex.ytToggleCleanMode(false);
   }
 });
 

@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PlatDex">
   <meta name="theme-color" content="#080D18">
-  <link rel="manifest" href="manifest.json?v=2.4">
+  <link rel="manifest" href="manifest.json?v=2.5">
   <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="icon" type="image/png" href="icon-512.png">
   <title>PlatDex — Your Games. Your Journey. Your Trophies.</title>
@@ -17,24 +17,25 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=2.4">
-  <!-- Import Map v2.4: garantiza versión fresca en PC y iPhone con una sola instancia por módulo -->
+  <link rel="stylesheet" href="css/styles.css?v=2.5">
+  <!-- Import Map v2.5: garantiza versión fresca en PC y iPhone con una sola instancia por módulo -->
   <script type="importmap">
   {
     "imports": {
-      "./js/config.js": "./js/config.js?v=2.4",
-      "./js/api.js": "./js/api.js?v=2.4",
-      "./js/store.js": "./js/store.js?v=2.4",
-      "./js/ui.js": "./js/ui.js?v=2.4",
-      "./js/dashboard.js": "./js/dashboard.js?v=2.4",
-      "./js/library.js": "./js/library.js?v=2.4",
-      "./js/gameDetail.js": "./js/gameDetail.js?v=2.4",
-      "./js/trophies.js": "./js/trophies.js?v=2.4",
-      "./js/backlog.js": "./js/backlog.js?v=2.4",
-      "./js/collections.js": "./js/collections.js?v=2.4",
-      "./js/stats.js": "./js/stats.js?v=2.4",
-      "./js/tools.js": "./js/tools.js?v=2.4",
-      "./js/app.js": "./js/app.js?v=2.4"
+      "./js/config.js": "./js/config.js?v=2.5",
+      "./js/api.js": "./js/api.js?v=2.5",
+      "./js/store.js": "./js/store.js?v=2.5",
+      "./js/ui.js": "./js/ui.js?v=2.5",
+      "./js/dashboard.js": "./js/dashboard.js?v=2.5",
+      "./js/library.js": "./js/library.js?v=2.5",
+      "./js/gameDetail.js": "./js/gameDetail.js?v=2.5",
+      "./js/trophies.js": "./js/trophies.js?v=2.5",
+      "./js/backlog.js": "./js/backlog.js?v=2.5",
+      "./js/collections.js": "./js/collections.js?v=2.5",
+      "./js/stats.js": "./js/stats.js?v=2.5",
+      "./js/tools.js": "./js/tools.js?v=2.5",
+      "./js/youtube.js": "./js/youtube.js?v=2.5",
+      "./js/app.js": "./js/app.js?v=2.5"
     }
   }
   </script>
@@ -59,7 +60,7 @@
           <div class="sidebar-label min-w-0">
             <div class="flex items-center gap-1.5">
               <span class="font-extrabold text-sm tracking-wide text-[#E8F1FF]">PLATDEX</span>
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#0070D1]/25 text-[#4BA8FF] border border-[#4BA8FF]/30">v2.4</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#0070D1]/25 text-[#4BA8FF] border border-[#4BA8FF]/30">v2.5</span>
               <span id="bg-sync-dot" class="hidden w-1.5 h-1.5 rounded-full bg-[#4BA8FF] animate-pulse" title="Sincronizando..."></span>
             </div>
             <p class="text-[10px] text-[#8DA4C3] truncate">Your Games. Your Trophies.</p>
@@ -143,7 +144,7 @@
             <div class="skeleton aspect-[2/3] rounded-2xl hidden md:block"></div>
             <div class="skeleton aspect-[2/3] rounded-2xl hidden md:block"></div>
           </div>
-          <p id="loader-status" class="text-center text-xs text-[#8DA4C3]">Cargando PlatDex v2.4...</p>
+          <p id="loader-status" class="text-center text-xs text-[#8DA4C3]">Cargando PlatDex v2.5...</p>
         </div>
 
         <div id="view-root" class="hidden animate-fade"></div>
@@ -165,10 +166,10 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=2.4').catch(() => {});
+        navigator.serviceWorker.register('./sw.js?v=2.5').catch(() => {});
       });
     }
   </script>
-  <script type="module" src="./js/app.js?v=2.4"></script>
+  <script type="module" src="./js/app.js?v=2.5"></script>
 </body>
 </html>

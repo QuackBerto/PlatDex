@@ -42,6 +42,9 @@ export const state = {
   wishlist: [],
   collections: [],
   activity: [],
+  ytRadarCache: {},
+  ytEvalCache: [],
+  ytFormatsCache: {},
 
   // Live session timer persisted across reloads: { gameId, gameTitle, startedAt, accumulatedMs, running }
   activeSession: null,
@@ -72,7 +75,7 @@ export const state = {
     limit: 40
   },
   trophyRoomMode: 'grid',
-  trophyRoomFilter: { eco: 'all', year: 'all', diff: 'all', search: '', sort: 'recent' }
+  trophyRoomFilter: { eco: 'PS', year: 'all', diff: 'all', search: '', sort: 'recent' }
 };
 
 let cloudSaveTimer = null;
@@ -151,7 +154,10 @@ export function getCloudSyncPayload() {
     physical: state.physical,
     wishlist: state.wishlist,
     collections: state.collections,
-    activity: state.activity.slice(0, 120)
+    activity: state.activity.slice(0, 120),
+    ytRadarCache: state.ytRadarCache,
+    ytEvalCache: state.ytEvalCache.slice(0, 20),
+    ytFormatsCache: state.ytFormatsCache
   };
 }
 
@@ -188,6 +194,9 @@ function applyCloudPayload(data) {
   if (Array.isArray(data.wishlist)) state.wishlist = data.wishlist;
   if (Array.isArray(data.collections)) state.collections = data.collections;
   if (Array.isArray(data.activity)) state.activity = data.activity;
+  if (data.ytRadarCache && typeof data.ytRadarCache === 'object') state.ytRadarCache = data.ytRadarCache;
+  if (Array.isArray(data.ytEvalCache)) state.ytEvalCache = data.ytEvalCache;
+  if (data.ytFormatsCache && typeof data.ytFormatsCache === 'object') state.ytFormatsCache = data.ytFormatsCache;
 
   const ts = Number(data.cloudUpdatedAt || data.savedAt) || Date.now();
   state.cloudMeta.updatedAt = ts;
@@ -220,6 +229,9 @@ function getPersistablePayload() {
     wishlist: state.wishlist,
     collections: state.collections,
     activity: state.activity.slice(0, 120),
+    ytRadarCache: state.ytRadarCache,
+    ytEvalCache: state.ytEvalCache.slice(0, 20),
+    ytFormatsCache: state.ytFormatsCache,
     activeSession: state.activeSession
   };
 }
@@ -388,6 +400,9 @@ export async function loadState() {
     if (Array.isArray(payload.wishlist)) state.wishlist = payload.wishlist;
     if (Array.isArray(payload.collections)) state.collections = payload.collections;
     if (Array.isArray(payload.activity)) state.activity = payload.activity;
+    if (payload.ytRadarCache && typeof payload.ytRadarCache === 'object') state.ytRadarCache = payload.ytRadarCache;
+    if (Array.isArray(payload.ytEvalCache)) state.ytEvalCache = payload.ytEvalCache;
+    if (payload.ytFormatsCache && typeof payload.ytFormatsCache === 'object') state.ytFormatsCache = payload.ytFormatsCache;
     if (payload.activeSession && payload.activeSession.gameId) state.activeSession = payload.activeSession;
     state.cloudMeta.updatedAt = Number(payload.cloudUpdatedAt || payload.savedAt) || 0;
     state.cloudMeta.lastSyncedAt = Number(payload.lastCloudSync) || 0;
@@ -553,6 +568,7 @@ export function getPlayerStats() {
   const games = state.games;
   const total = games.length;
   const plats = games.filter((g) => !isNintendo(g) && g.status === 'Platinado').length;
+  const nintendo100 = games.filter((g) => isNintendo(g) && g.status === '100% Completado').length;
   const full100 = games.filter((g) => g.status === '100% Completado').length;
   const story = games.filter((g) => g.status === 'Completado').length;
   const completed = plats + full100 + story;
@@ -577,7 +593,7 @@ export function getPlayerStats() {
   const levelProgress = nextLvlXp > prevLvlXp ? Math.min(100, Math.round(((xp - prevLvlXp) / (nextLvlXp - prevLvlXp)) * 100)) : 100;
 
   return {
-    total, plats, full100, story, completed, playing, pending, abandoned,
+    total, plats, nintendo100, full100, story, completed, playing, pending, abandoned,
     completionRate, hoursPlayed, xp, level, levelProgress
   };
 }

@@ -322,3 +322,11 @@ input[type=range]::-webkit-slider-thumb {
 
 /* Progress bar smooth transition */
 .bar-fill { transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* YouTube Clean Recording Stage & 1v1 Battle Cards */
+.yt-clean-stage {
+  animation: fadeUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.yt-battle-card:active {
+  transform: scale(0.98);
+}

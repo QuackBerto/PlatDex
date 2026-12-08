@@ -1,4 +1,4 @@
-const CACHE_NAME = 'platdex-shell-v2.4';
+const CACHE_NAME = 'platdex-shell-v2.5';
 
 const APP_SHELL = [
   './',
@@ -17,7 +17,8 @@ const APP_SHELL = [
   './js/backlog.js',
   './js/collections.js',
   './js/stats.js',
-  './js/tools.js'
+  './js/tools.js',
+  './js/youtube.js'
 ];
 
 self.addEventListener('install', (event) => {
