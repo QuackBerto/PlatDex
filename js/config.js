@@ -1,4 +1,4 @@
-export const APP_VERSION = '3.2';
+export const APP_VERSION = '3.3';
 
 export const API_URL = 'https://script.google.com/macros/s/AKfycbzBXQnyg0p0FShNtsG9YUWHNWI8SfVuLbypxJO_yxUcZw6ELPL-cD0R2brV5zGUYFqw0Q/exec';
 
@@ -36,7 +36,7 @@ export const CHECKLIST_CATEGORIES = [
   'General'
 ];
 
-// Navegación v3.2 — Limpia y directa, sin relleno
+// Navegación v3.3 — Limpia y directa, sin relleno
 export const NAV_GROUPS = [
   {
     title: '',

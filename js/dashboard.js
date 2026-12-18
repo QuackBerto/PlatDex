@@ -276,16 +276,9 @@ function renderContinuePlayingHero(g, playingList) {
           `}
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          ${!state.activeSession ? `
-            <button type="button" onclick="PlatDex.startSessionTimer('${esc(g.id)}')" class="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-2xl bg-[#141122]/85 hover:bg-[#241E3D] border border-white/15 text-[#C4B5FD] hover:text-white text-xs font-bold transition backdrop-blur-md" title="Iniciar cronómetro de sesión">
-              <span>⏱</span><span class="hidden sm:inline">Sesión</span>
-            </button>
-          ` : ''}
-          <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C3AED] hover:bg-[#8B5CF6] border border-[#A78BFA]/45 text-white text-xs font-extrabold transition shadow-xl shadow-[#7C3AED]/35">
-            <span>▶</span><span>Continuar</span>
-          </button>
-        </div>
+        <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="shrink-0 inline-flex items-center justify-center gap-2 sm:px-5 sm:py-3 w-11 h-11 sm:w-auto sm:h-auto rounded-full sm:rounded-2xl bg-[#7C3AED] sm:bg-[#161325]/85 hover:bg-[#7C3AED] border border-[#A78BFA]/50 sm:border-white/15 text-white text-xs font-bold transition shadow-xl backdrop-blur-md">
+          <span>▶</span><span class="hidden sm:inline">Continuar</span>
+        </button>
       </div>
     </div>
   `;

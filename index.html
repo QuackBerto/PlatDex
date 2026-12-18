@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PlatDex">
   <meta name="theme-color" content="#0C0A14">
-  <link rel="manifest" href="manifest.json?v=3.2">
+  <link rel="manifest" href="manifest.json?v=3.3">
   <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="icon" type="image/png" href="icon-512.png">
   <title>PlatDex — Your Games. Your Journey. Your Trophies.</title>
@@ -17,24 +17,24 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=3.2">
+  <link rel="stylesheet" href="css/styles.css?v=3.3">
   <script type="importmap">
   {
     "imports": {
-      "./js/config.js": "./js/config.js?v=3.2",
-      "./js/api.js": "./js/api.js?v=3.2",
-      "./js/store.js": "./js/store.js?v=3.2",
-      "./js/ui.js": "./js/ui.js?v=3.2",
-      "./js/dashboard.js": "./js/dashboard.js?v=3.2",
-      "./js/library.js": "./js/library.js?v=3.2",
-      "./js/gameDetail.js": "./js/gameDetail.js?v=3.2",
-      "./js/trophies.js": "./js/trophies.js?v=3.2",
-      "./js/backlog.js": "./js/backlog.js?v=3.2",
-      "./js/collections.js": "./js/collections.js?v=3.2",
-      "./js/stats.js": "./js/stats.js?v=3.2",
-      "./js/tools.js": "./js/tools.js?v=3.2",
-      "./js/youtube.js": "./js/youtube.js?v=3.2",
-      "./js/app.js": "./js/app.js?v=3.2"
+      "./js/config.js": "./js/config.js?v=3.3",
+      "./js/api.js": "./js/api.js?v=3.3",
+      "./js/store.js": "./js/store.js?v=3.3",
+      "./js/ui.js": "./js/ui.js?v=3.3",
+      "./js/dashboard.js": "./js/dashboard.js?v=3.3",
+      "./js/library.js": "./js/library.js?v=3.3",
+      "./js/gameDetail.js": "./js/gameDetail.js?v=3.3",
+      "./js/trophies.js": "./js/trophies.js?v=3.3",
+      "./js/backlog.js": "./js/backlog.js?v=3.3",
+      "./js/collections.js": "./js/collections.js?v=3.3",
+      "./js/stats.js": "./js/stats.js?v=3.3",
+      "./js/tools.js": "./js/tools.js?v=3.3",
+      "./js/youtube.js": "./js/youtube.js?v=3.3",
+      "./js/app.js": "./js/app.js?v=3.3"
     }
   }
   </script>
@@ -46,26 +46,20 @@
   <div id="sidebar-backdrop" onclick="PlatDex.toggleMobileSidebar(false)" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
   <div class="flex min-h-screen">
-    <!-- Sidebar -->
-    <aside id="sidebar" class="sidebar fixed lg:sticky top-0 left-0 z-50 h-[100dvh] w-[248px] bg-[#100E1B] border-r border-white/[0.06] flex flex-col shrink-0 transition-all duration-300 -translate-x-full lg:translate-x-0">
-      <!-- Brand (Purple Gamepad + PlatDex matching mockup) -->
+    <!-- Sidebar (Clean Mockup Style, NO bulky profile box) -->
+    <aside id="sidebar" class="sidebar fixed lg:sticky top-0 left-0 z-50 h-[100dvh] w-[236px] bg-[#100E1B] border-r border-white/[0.06] flex flex-col shrink-0 transition-all duration-300 -translate-x-full lg:translate-x-0">
+      <!-- Brand -->
       <div class="px-5 py-5 flex items-center justify-between gap-2" style="padding-top: calc(1.15rem + env(safe-area-inset-top));">
         <button type="button" onclick="PlatDex.navigate('dashboard')" class="flex items-center gap-2.5 min-w-0 text-left group">
-          <div class="w-9 h-9 rounded-xl bg-[#7C3AED]/20 border border-[#8B5CF6]/40 flex items-center justify-center shrink-0 text-[#A78BFA] shadow-lg shadow-[#7C3AED]/20">
+          <div class="w-9 h-9 rounded-xl bg-[#7C3AED]/20 border border-[#8B5CF6]/40 flex items-center justify-center shrink-0 text-[#A78BFA]">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 12h4m-2-2v4m7-3h.01M18 13h.01M6 7h12a4 4 0 013.87 5.03l-1.08 4.05A3 3 0 0117.89 18a3 3 0 01-2.4-1.2l-.68-.9a2 2 0 00-1.6-.8h-2.42a2 2 0 00-1.6.8l-.68.9A3 3 0 016.11 18a3 3 0 01-2.9-1.92L2.13 12.03A4 4 0 016 7z"/>
             </svg>
           </div>
-          <div class="sidebar-label min-w-0">
-            <div class="flex items-center gap-1.5">
-              <span class="font-extrabold text-lg tracking-tight text-white">PlatDex</span>
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#7C3AED]/20 text-[#C4B5FD] border border-[#8B5CF6]/30">v3.2</span>
-              <span id="bg-sync-dot" class="hidden w-1.5 h-1.5 rounded-full bg-[#A78BFA] animate-pulse" title="Sincronizando..."></span>
-            </div>
+          <div class="sidebar-label flex items-center gap-1.5 min-w-0">
+            <span class="font-extrabold text-xl tracking-tight text-white">PlatDex</span>
+            <span id="bg-sync-dot" class="hidden w-1.5 h-1.5 rounded-full bg-[#A78BFA] animate-pulse" title="Sincronizando..."></span>
           </div>
-        </button>
-        <button type="button" onclick="PlatDex.toggleSidebarCollapse()" class="hidden lg:flex w-7 h-7 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-[#9892B0] hover:text-white items-center justify-center transition" title="Contraer barra">
-          <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
         </button>
         <button type="button" onclick="PlatDex.toggleMobileSidebar(false)" class="lg:hidden w-7 h-7 rounded-lg bg-white/[0.07] text-[#9892B0] flex items-center justify-center text-xs">✕</button>
       </div>
@@ -73,25 +67,14 @@
       <!-- Main Navigation -->
       <nav id="sidebar-nav" class="flex-1 overflow-y-auto px-3 py-2 space-y-1 no-scrollbar"></nav>
 
-      <!-- Bottom Pinned Settings + Profile Card (Exact Mockup Structure) -->
+      <!-- Bottom Pinned Settings + Subtle Cloud Sync -->
       <div class="p-3 border-t border-white/[0.06] space-y-2" style="padding-bottom: calc(0.85rem + env(safe-area-inset-bottom));">
         <button type="button" id="sidebar-settings-btn" onclick="PlatDex.navigate('settings')" class="nav-item">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           <span class="sidebar-label truncate">Configuración</span>
         </button>
 
-        <button type="button" onclick="PlatDex.navigate('profile')" class="w-full flex items-center gap-3 p-2.5 rounded-2xl bg-[#161325] hover:bg-[#1E1A33] border border-white/[0.06] transition text-left">
-          <div id="sidebar-avatar" class="w-9 h-9 rounded-full bg-[#241E3D] border border-[#8B5CF6]/40 overflow-hidden flex items-center justify-center shrink-0 text-xs font-bold text-[#C4B5FD]">QB</div>
-          <div class="sidebar-label min-w-0 flex-1 space-y-1">
-            <p id="sidebar-player-name" class="text-xs font-bold text-white truncate">lQuackBertol</p>
-            <p id="sidebar-player-lvl" class="text-[10px] font-mono text-[#9892B0] truncate">Nivel 1</p>
-            <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
-              <div id="sidebar-xp-bar" class="h-full bg-gradient-to-r from-[#7C3AED] to-[#A78BFA] rounded-full" style="width: 35%"></div>
-            </div>
-          </div>
-        </button>
-
-        <div class="sidebar-label px-2 flex items-center justify-between text-[10px] font-mono text-[#9892B0]">
+        <div class="sidebar-label px-3 pt-1 flex items-center justify-between text-[10px] font-mono text-[#9892B0]/80">
           <span id="sidebar-cloud-status" class="flex items-center gap-1.5 truncate">
             <span class="w-1.5 h-1.5 rounded-full bg-[#9892B0]"></span>
             <span>Nube lista</span>
@@ -103,44 +86,53 @@
 
     <!-- Main Workspace -->
     <div class="flex-1 min-w-0 flex flex-col">
-      <!-- Top Header (Clean Mockup Bar) -->
-      <header id="app-top-header" class="sticky top-0 z-30 bg-[#0C0A14]/85 backdrop-blur-xl border-b border-white/[0.06] px-4 md:px-6 py-3" style="padding-top: calc(0.75rem + env(safe-area-inset-top));">
-        <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0 flex-1">
-            <button type="button" onclick="PlatDex.toggleMobileSidebar(true)" class="lg:hidden w-9 h-9 rounded-xl bg-[#161325] border border-white/[0.08] flex items-center justify-center text-[#F3F0FF] shrink-0">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <!-- Ultra-Clean Top Header (Matches Reference Mockup) -->
+      <header id="app-top-header" class="sticky top-0 z-30 bg-[#0C0A14]/85 backdrop-blur-xl px-4 md:px-7 py-3.5" style="padding-top: calc(0.85rem + env(safe-area-inset-top));">
+        <div class="max-w-[1380px] mx-auto flex items-center justify-between gap-3">
+          <!-- Mobile Brand (Matches iPhone Mockup) -->
+          <div class="flex items-center gap-2.5 lg:hidden shrink-0">
+            <button type="button" onclick="PlatDex.navigate('dashboard')" class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-lg bg-[#7C3AED]/20 border border-[#8B5CF6]/40 flex items-center justify-center text-[#A78BFA]">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 12h4m-2-2v4m7-3h.01M18 13h.01M6 7h12a4 4 0 013.87 5.03l-1.08 4.05A3 3 0 0117.89 18a3 3 0 01-2.4-1.2l-.68-.9a2 2 0 00-1.6-.8h-2.42a2 2 0 00-1.6.8l-.68.9A3 3 0 016.11 18a3 3 0 01-2.9-1.92L2.13 12.03A4 4 0 016 7z"/>
+                </svg>
+              </div>
+              <span class="font-extrabold text-base tracking-tight text-white">PlatDex</span>
             </button>
-            <div class="relative flex-1 max-w-lg">
+          </div>
+
+          <!-- Centered Clean Search Bar (Desktop) -->
+          <div class="hidden lg:block flex-1 max-w-md mx-auto">
+            <div class="relative">
               <svg class="w-4 h-4 text-[#9892B0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-              <input type="text" id="global-search" oninput="PlatDex.onGlobalSearch(this.value)" placeholder="Buscar juegos, trofeos o listas..." class="w-full bg-[#161325] border border-white/[0.08] focus:border-[#8B5CF6] rounded-xl pl-10 pr-4 py-2 text-xs text-[#F3F0FF] placeholder-[#9892B0] focus:outline-none transition">
+              <input type="text" id="global-search" oninput="PlatDex.onGlobalSearch(this.value)" placeholder="Buscar juegos, trofeos o listas..." class="w-full bg-[#161325] border border-white/[0.07] focus:border-[#8B5CF6]/60 rounded-xl pl-10 pr-4 py-2 text-xs text-[#F3F0FF] placeholder-[#9892B0] focus:outline-none transition">
               <div id="global-search-results" class="hidden absolute top-full left-0 right-0 mt-2 bg-[#161325] border border-white/[0.12] rounded-2xl shadow-2xl overflow-hidden z-50 max-h-80 overflow-y-auto"></div>
             </div>
           </div>
 
+          <!-- Minimal Right Actions (Add + Sync + Avatar) -->
           <div class="flex items-center gap-2 shrink-0">
-            <button type="button" id="btn-wakelock" onclick="PlatDex.toggleWakeLock()" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-[#161325] hover:bg-[#1E1A33] text-[#9892B0] border border-white/[0.07] transition" title="Mantener pantalla encendida mientras juegas">
-              <span id="wakelock-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-              <span class="hidden md:inline">Pantalla</span>
+            <button type="button" id="btn-covers" onclick="PlatDex.runCoverBatch()" class="hidden w-9 h-9 rounded-full bg-[#161325] hover:bg-[#1E1A33] text-[#C4B5FD] border border-white/[0.08] items-center justify-center transition" title="Descargar carátulas faltantes">
+              <svg id="cover-spinner" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              <span id="btn-covers-text" class="hidden"></span>
             </button>
-            <button type="button" id="btn-covers" onclick="PlatDex.runCoverBatch()" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#161325] hover:bg-[#1E1A33] text-[#C4B5FD] border border-[#8B5CF6]/30 transition">
-              <svg id="cover-spinner" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-              <span id="btn-covers-text" class="hidden sm:inline">Carátulas</span>
+            <button type="button" onclick="PlatDex.triggerPsnSync()" class="w-9 h-9 rounded-full bg-[#161325] hover:bg-[#1E1A33] text-[#9892B0] hover:text-white border border-white/[0.08] flex items-center justify-center transition" title="Sincronizar PlayStation Network">
+              <svg id="sync-spinner" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
             </button>
-            <button type="button" onclick="PlatDex.triggerPsnSync()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#161325] hover:bg-[#1E1A33] text-[#F3F0FF] border border-white/[0.08] transition" title="Sincronizar PlayStation Network">
-              <svg id="sync-spinner" class="w-3.5 h-3.5 text-[#A78BFA]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-              <span class="hidden sm:inline">Sync PSN</span>
+            <button type="button" onclick="PlatDex.openAddGameModal()" class="w-9 h-9 rounded-full bg-[#7C3AED] hover:bg-[#8B5CF6] text-white flex items-center justify-center text-base font-bold transition shadow-lg shadow-[#7C3AED]/30" title="Agregar videojuego">
+              +
             </button>
-            <button type="button" onclick="PlatDex.openAddGameModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#7C3AED] hover:bg-[#8B5CF6] text-white transition shadow-lg shadow-[#7C3AED]/30">
-              <span>+</span><span class="hidden sm:inline">Agregar juego</span>
+            <button type="button" onclick="PlatDex.navigate('profile')" id="header-avatar" class="w-9 h-9 rounded-full bg-[#1B172E] border border-white/15 hover:border-[#8B5CF6] overflow-hidden flex items-center justify-center text-xs font-bold text-[#C4B5FD] transition" title="Mi Perfil y Salón">
+              QB
             </button>
           </div>
         </div>
       </header>
 
       <!-- Content Container -->
-      <main id="main-content" class="flex-1 max-w-[1440px] w-full mx-auto px-4 md:px-6 py-5 pb-28 lg:pb-14">
+      <main id="main-content" class="flex-1 max-w-[1380px] w-full mx-auto px-4 md:px-7 py-4 pb-28 lg:pb-14">
         <div id="initial-loader" class="space-y-6">
-          <div class="skeleton h-60 rounded-2xl"></div>
+          <div class="skeleton h-60 rounded-3xl"></div>
           <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
             <div class="skeleton h-20 rounded-2xl"></div>
             <div class="skeleton h-20 rounded-2xl"></div>
@@ -148,14 +140,7 @@
             <div class="skeleton h-20 rounded-2xl"></div>
             <div class="skeleton h-20 rounded-2xl hidden md:block"></div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
-            <div class="skeleton aspect-[2/3] rounded-2xl"></div>
-            <div class="skeleton aspect-[2/3] rounded-2xl"></div>
-            <div class="skeleton aspect-[2/3] rounded-2xl hidden sm:block"></div>
-            <div class="skeleton aspect-[2/3] rounded-2xl hidden md:block"></div>
-            <div class="skeleton aspect-[2/3] rounded-2xl hidden md:block"></div>
-          </div>
-          <p id="loader-status" class="text-center text-xs text-[#9892B0]">Cargando PlatDex v3.2...</p>
+          <p id="loader-status" class="text-center text-xs text-[#9892B0]">Cargando PlatDex v3.3...</p>
         </div>
 
         <div id="view-root" class="hidden animate-fade"></div>
@@ -183,12 +168,12 @@
           refreshed = true;
           window.location.reload();
         });
-        navigator.serviceWorker.register('./sw.js?v=3.2').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=3.3').then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });
     }
   </script>
-  <script type="module" src="./js/app.js?v=3.2"></script>
+  <script type="module" src="./js/app.js?v=3.3"></script>
 </body>
 </html>

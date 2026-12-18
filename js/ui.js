@@ -227,10 +227,7 @@ export function renderSidebar() {
   const nameEl = document.getElementById('sidebar-player-name');
   const lvlEl = document.getElementById('sidebar-player-lvl');
   const xpEl = document.getElementById('sidebar-xp-bar');
-  const avEl = document.getElementById('sidebar-avatar');
-  if (nameEl) nameEl.innerText = state.profile.name || 'lQuackBertol';
-  if (lvlEl) lvlEl.innerText = `Nivel ${stats.level}`;
-  if (xpEl) xpEl.style.width = `${stats.levelProgress || 10}%`;
+  const avEl = document.getElementById('header-avatar');
   const avatarUrl = state.profile.avatar || (state.psnProfile && state.psnProfile.avatar) || '';
   if (avEl) {
     avEl.innerHTML = avatarUrl
