@@ -1,18 +1,18 @@
-/* PLATDEX v3.3 — Deep Purple-Black & Violet Gamer UI */
+/* PLATDEX v3.4 — Rich Obsidian-Violet Gamer UI */
 :root {
-  --bg-main: #0C0A14;
-  --bg-sidebar: #100E1B;
-  --bg-card: #161325;
-  --bg-card-hover: #1D1930;
-  --bg-elevated: #1E1A33;
+  --bg-main: #0A0812;
+  --bg-sidebar: #0F0C1A;
+  --bg-card: #151224;
+  --bg-card-hover: #1D1833;
+  --bg-elevated: #211B3A;
   --violet-primary: #7C3AED;
   --violet-bright: #8B5CF6;
   --violet-glow: #A78BFA;
   --switch-red: #F43F5E;
   --emerald-ok: #10B981;
   --amber-warn: #F59E0B;
-  --text-main: #F3F0FF;
-  --text-muted: #9892B0;
+  --text-main: #F5F3FF;
+  --text-muted: #A49EC0;
 }
 
 * { box-sizing: border-box; }
@@ -31,22 +31,20 @@ html, body {
   input, select, textarea { font-size: 16px !important; }
 }
 
-/* Subtle Violet Ambient Backdrop */
 .ambient-bg {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 65% 40% at 60% -5%, rgba(124, 58, 237, 0.18), transparent 70%),
-    radial-gradient(ellipse 45% 35% at 10% 95%, rgba(139, 92, 246, 0.10), transparent 65%),
-    linear-gradient(180deg, #0C0A14 0%, #0E0C18 100%);
+    radial-gradient(ellipse 75% 45% at 62% 0%, rgba(124, 58, 237, 0.24), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 15% 100%, rgba(139, 92, 246, 0.12), transparent 65%),
+    linear-gradient(180deg, #0A0812 0%, #0D0A18 100%);
 }
 
-/* Sidebar */
 .sidebar {
   background: var(--bg-sidebar) !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
 }
 .sidebar.is-collapsed { width: 76px; }
 .sidebar.is-collapsed .sidebar-label,
@@ -54,13 +52,12 @@ html, body {
 .sidebar.is-collapsed .nav-item { justify-content: center; padding-left: 0; padding-right: 0; }
 .sidebar.is-collapsed #collapse-icon { transform: rotate(180deg); }
 
-/* Nav Item (Mockup-style solid violet pill when active) */
 .nav-item {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  padding: 0.65rem 0.9rem;
+  padding: 0.68rem 0.92rem;
   border-radius: 0.85rem;
   font-size: 0.84rem;
   font-weight: 500;
@@ -70,18 +67,17 @@ html, body {
   border: 1px solid transparent;
 }
 .nav-item:hover {
-  background: rgba(139, 92, 246, 0.10);
+  background: rgba(139, 92, 246, 0.12);
   color: #ffffff;
 }
 .nav-item.is-active {
   background: linear-gradient(90deg, #6D28D9 0%, #7C3AED 100%);
   color: #ffffff;
   font-weight: 600;
-  border-color: rgba(167, 139, 250, 0.35);
-  box-shadow: 0 6px 20px -4px rgba(124, 58, 237, 0.5);
+  border-color: rgba(196, 181, 253, 0.38);
+  box-shadow: 0 8px 24px -4px rgba(124, 58, 237, 0.55);
 }
 
-/* Mobile Bottom Navigation (iPhone Mockup Style) */
 .mobile-bottom-nav {
   position: fixed;
   bottom: 0;
@@ -90,12 +86,11 @@ html, body {
   z-index: 35;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  background: rgba(16, 14, 27, 0.94);
+  background: rgba(15, 12, 26, 0.95);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
   padding: 0.45rem 0.35rem calc(0.5rem + env(safe-area-inset-bottom));
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.55);
 }
 @media (min-width: 1024px) { .mobile-bottom-nav { display: none; } }
 .bottom-nav-item {
@@ -110,29 +105,23 @@ html, body {
   font-size: 10px;
   font-weight: 600;
   color: var(--text-muted);
-  transition: color 0.18s ease, transform 0.15s ease;
+  transition: all 0.18s ease;
 }
-.bottom-nav-item:active { transform: scale(0.92); }
-.bottom-nav-item.is-active {
-  color: #A78BFA;
-}
+.bottom-nav-item.is-active { color: #C4B5FD; }
 
-/* Cards */
 .pd-card {
-  background: var(--bg-card);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(25, 21, 44, 0.92) 0%, rgba(18, 15, 32, 0.96) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.13);
   border-radius: 1.15rem;
-  box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.65);
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 30px -16px rgba(0, 0, 0, 0.75);
 }
 .pd-card-elevated {
-  background: var(--bg-elevated);
-  border: 1px solid rgba(167, 139, 250, 0.18);
+  background: linear-gradient(180deg, rgba(35, 29, 60, 0.95) 0%, rgba(23, 19, 41, 0.98) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.24);
   border-radius: 1.15rem;
-  box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 36px -14px rgba(124, 58, 237, 0.25);
 }
 
-/* Profile Avatar Ring */
 .profile-avatar-ring {
   padding: 3px;
   border-radius: 9999px;
@@ -140,15 +129,14 @@ html, body {
   box-shadow: 0 0 26px rgba(139, 92, 246, 0.45);
 }
 
-/* Section Sub-Tabs */
 .pd-subtabs {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
   padding: 0.3rem;
   border-radius: 0.9rem;
-  background: #12101D;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #120F20;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   overflow-x: auto;
   max-width: 100%;
 }
@@ -161,30 +149,25 @@ html, body {
   color: var(--text-muted);
   transition: all 0.18s ease;
 }
-.pd-subtab:hover { color: #ffffff; }
 .pd-subtab.is-active {
   background: linear-gradient(135deg, #6D28D9, #8B5CF6);
   color: #ffffff;
-  box-shadow: 0 4px 14px -3px rgba(124, 58, 237, 0.55);
 }
 
-/* Clean Poster Card (Library Mockup Style) */
 .poster-card {
   position: relative;
   border-radius: 15px;
   overflow: hidden;
-  background: #12101D;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #120F20;
+  border: 1px solid rgba(255, 255, 255, 0.09);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .poster-card:hover {
   transform: translateY(-5px);
-  border-color: rgba(167, 139, 250, 0.55);
-  box-shadow: 0 20px 38px -12px rgba(124, 58, 237, 0.38);
+  border-color: rgba(167, 139, 250, 0.6);
+  box-shadow: 0 20px 38px -12px rgba(124, 58, 237, 0.42);
 }
-.poster-card:active { transform: scale(0.97); }
 
-/* Subtle Holographic Sweep for Platinums */
 @keyframes holoSweep {
   0% { transform: translateX(-180%) rotate(25deg); }
   35%, 100% { transform: translateX(300%) rotate(25deg); }
@@ -201,7 +184,6 @@ html, body {
   pointer-events: none;
 }
 
-/* Bottom Sheet Animation */
 @keyframes sheetSlideUp {
   from { opacity: 0; transform: translateY(24px); }
   to { opacity: 1; transform: translateY(0); }
@@ -212,39 +194,33 @@ html, body {
 }
 @media (min-width: 640px) { .pd-sheet { padding-bottom: 1.5rem; } }
 
-/* Sticky Mini Game Header */
 .game-sticky-bar {
   position: sticky;
   top: 61px;
   z-index: 25;
-  background: rgba(16, 14, 27, 0.92);
+  background: rgba(15, 12, 26, 0.94);
   backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(167, 139, 250, 0.18);
   border-radius: 1rem;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
 }
 .game-sticky-bar.is-hidden { display: none; }
 
-/* Skeleton Shimmer */
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
 .skeleton {
-  background: linear-gradient(90deg, #12101D 25%, #1D1930 50%, #12101D 75%);
+  background: linear-gradient(90deg, #131022 25%, #1E1935 50%, #131022 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite ease-in-out;
-  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-/* Trophy Hall 3D */
 .hall-stage {
   position: relative;
   border-radius: 22px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: #100E1B;
+  border: 1px solid rgba(167, 139, 250, 0.16);
+  background: #100D1D;
   min-height: 450px;
 }
 .hall-ambient {
@@ -253,9 +229,8 @@ html, body {
   background-size: cover;
   background-position: center;
   filter: blur(55px) saturate(150%);
-  opacity: 0.38;
+  opacity: 0.4;
   transform: scale(1.2);
-  transition: background-image 0.5s ease;
   pointer-events: none;
 }
 .hall-track {
@@ -266,7 +241,6 @@ html, body {
   scroll-snap-type: x mandatory;
   padding: 2.25rem calc(50% - 102px) 1.75rem;
   perspective: 1100px;
-  -webkit-overflow-scrolling: touch;
 }
 .hall-card {
   scroll-snap-align: center;
@@ -284,15 +258,13 @@ html, body {
   box-shadow: 0 24px 55px -12px rgba(124, 58, 237, 0.6), 0 0 0 1.5px rgba(167, 139, 250, 0.75);
 }
 
-/* Inputs & Sliders */
 .pd-input {
-  background: #100E1B;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #100D1D;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--text-main);
   border-radius: 0.8rem;
   padding: 0.55rem 0.85rem;
   font-size: 0.8125rem;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .pd-input:focus {
   outline: none;
@@ -301,13 +273,12 @@ html, body {
 }
 
 input[type=range] { -webkit-appearance: none; background: transparent; }
-input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.12); }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.14); }
 input[type=range]::-webkit-slider-thumb {
   -webkit-appearance: none; height: 18px; width: 18px; border-radius: 50%;
-  background: #A78BFA; margin-top: -6px; box-shadow: 0 0 12px rgba(139,92,246,0.75); cursor: pointer;
+  background: #A78BFA; margin-top: -6px; cursor: pointer;
 }
 
-/* Utility */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -316,9 +287,6 @@ input[type=range]::-webkit-slider-thumb {
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fade { animation: fadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
-
 .bar-fill { transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
-
-/* YouTube Clean Recording Stage & 1v1 Battle Cards */
 .yt-clean-stage { animation: fadeUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .yt-battle-card:active { transform: scale(0.98); }

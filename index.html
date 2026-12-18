@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PlatDex">
   <meta name="theme-color" content="#0C0A14">
-  <link rel="manifest" href="manifest.json?v=3.3">
+  <link rel="manifest" href="manifest.json?v=3.4">
   <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="icon" type="image/png" href="icon-512.png">
   <title>PlatDex — Your Games. Your Journey. Your Trophies.</title>
@@ -17,24 +17,24 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=3.3">
+  <link rel="stylesheet" href="css/styles.css?v=3.4">
   <script type="importmap">
   {
     "imports": {
-      "./js/config.js": "./js/config.js?v=3.3",
-      "./js/api.js": "./js/api.js?v=3.3",
-      "./js/store.js": "./js/store.js?v=3.3",
-      "./js/ui.js": "./js/ui.js?v=3.3",
-      "./js/dashboard.js": "./js/dashboard.js?v=3.3",
-      "./js/library.js": "./js/library.js?v=3.3",
-      "./js/gameDetail.js": "./js/gameDetail.js?v=3.3",
-      "./js/trophies.js": "./js/trophies.js?v=3.3",
-      "./js/backlog.js": "./js/backlog.js?v=3.3",
-      "./js/collections.js": "./js/collections.js?v=3.3",
-      "./js/stats.js": "./js/stats.js?v=3.3",
-      "./js/tools.js": "./js/tools.js?v=3.3",
-      "./js/youtube.js": "./js/youtube.js?v=3.3",
-      "./js/app.js": "./js/app.js?v=3.3"
+      "./js/config.js": "./js/config.js?v=3.4",
+      "./js/api.js": "./js/api.js?v=3.4",
+      "./js/store.js": "./js/store.js?v=3.4",
+      "./js/ui.js": "./js/ui.js?v=3.4",
+      "./js/dashboard.js": "./js/dashboard.js?v=3.4",
+      "./js/library.js": "./js/library.js?v=3.4",
+      "./js/gameDetail.js": "./js/gameDetail.js?v=3.4",
+      "./js/trophies.js": "./js/trophies.js?v=3.4",
+      "./js/backlog.js": "./js/backlog.js?v=3.4",
+      "./js/collections.js": "./js/collections.js?v=3.4",
+      "./js/stats.js": "./js/stats.js?v=3.4",
+      "./js/tools.js": "./js/tools.js?v=3.4",
+      "./js/youtube.js": "./js/youtube.js?v=3.4",
+      "./js/app.js": "./js/app.js?v=3.4"
     }
   }
   </script>
@@ -70,7 +70,7 @@
       <!-- Bottom Pinned Settings + Subtle Cloud Sync -->
       <div class="p-3 border-t border-white/[0.06] space-y-2" style="padding-bottom: calc(0.85rem + env(safe-area-inset-bottom));">
         <button type="button" id="sidebar-settings-btn" onclick="PlatDex.navigate('settings')" class="nav-item">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.45 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.41.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.45a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.41-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.45 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.41-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.45a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.41 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           <span class="sidebar-label truncate">Configuración</span>
         </button>
 
@@ -140,7 +140,7 @@
             <div class="skeleton h-20 rounded-2xl"></div>
             <div class="skeleton h-20 rounded-2xl hidden md:block"></div>
           </div>
-          <p id="loader-status" class="text-center text-xs text-[#9892B0]">Cargando PlatDex v3.3...</p>
+          <p id="loader-status" class="text-center text-xs text-[#9892B0]">Cargando PlatDex v3.4...</p>
         </div>
 
         <div id="view-root" class="hidden animate-fade"></div>
@@ -168,12 +168,12 @@
           refreshed = true;
           window.location.reload();
         });
-        navigator.serviceWorker.register('./sw.js?v=3.3').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=3.4').then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });
     }
   </script>
-  <script type="module" src="./js/app.js?v=3.3"></script>
+  <script type="module" src="./js/app.js?v=3.4"></script>
 </body>
 </html>
