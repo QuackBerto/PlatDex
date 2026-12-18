@@ -5,7 +5,8 @@ import {
 import { esc, renderCover, posterCard, statusBadge, platformBadge, formatShortDate, cleanCoverUrl } from './ui.js';
 
 export const dashboardUI = {
-  featuredId: null
+  featuredId: null,
+  conquestTab: 'PS'
 };
 
 export function renderDashboard() {
@@ -33,14 +34,11 @@ export function renderDashboard() {
     .sort((a, b) => Number(b.progress) - Number(a.progress))
     .slice(0, 4);
 
-  const latestPlats = state.games
-    .filter((g) => g.status === 'Platinado' || (isNintendo(g) && g.status === '100% Completado'))
-    .sort((a, b) => {
-      const da = getRealDate(a)?.getTime() || 0;
-      const db = getRealDate(b)?.getTime() || 0;
-      return db - da;
-    })
-    .slice(0, 6);
+  const byDateDesc = (a, b) => (getRealDate(b)?.getTime() || 0) - (getRealDate(a)?.getTime() || 0);
+  const allPsPlats = state.games.filter((g) => !isNintendo(g) && g.status === 'Platinado');
+  const allSw100 = state.games.filter((g) => isNintendo(g) && g.status === '100% Completado');
+  const isSwConquest = dashboardUI.conquestTab === 'Switch';
+  const latestConquests = (isSwConquest ? allSw100 : allPsPlats).slice().sort(byDateDesc).slice(0, 6);
 
   const activeGoals = state.goals.slice(0, 3);
   const recentActivity = state.activity.slice(0, 6);
@@ -103,7 +101,7 @@ export function renderDashboard() {
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         ${statTile('Registrados', stats.total, 'text-[#E8F1FF]', "PlatDex.navigate('library')")}
         ${statTile('Completados', stats.completed, 'text-[#39C98A]', "PlatDex.openLibraryWithStatus('Completado')")}
-        ${statTile('Platinos', stats.plats, 'text-[#4BA8FF]', "PlatDex.navigate('trophy-room')")}
+        ${statTile('Platinos PS', stats.plats, 'text-[#4BA8FF]', "PlatDex.openTrophyRoomEco('PS')")}
         ${statTile('Finalización', stats.completionRate + '%', 'text-[#39C98A]', "PlatDex.navigate('stats')")}
         ${statTile('Horas est.', stats.hoursPlayed.toLocaleString() + 'h', 'text-[#E8F1FF]', "PlatDex.navigate('stats')")}
         ${statTile('Pendientes', stats.pending, 'text-[#E7B957]', "PlatDex.navigate('backlog')")}
@@ -137,18 +135,24 @@ export function renderDashboard() {
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 space-y-6">
           <div class="space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 class="text-base font-bold text-[#E8F1FF]">Últimas conquistas</h2>
-                <p class="text-xs text-[#8DA4C3]">Tus platinos y 100% más recientes</p>
+                <h2 class="text-base font-bold text-[#E8F1FF]">${isSwConquest ? 'Últimos 100% de Switch' : 'Últimos platinos (PS)'}</h2>
+                <p class="text-xs text-[#8DA4C3]">${isSwConquest ? 'Tus juegos de Nintendo completados al 100%' : 'Tus trofeos Platino más recientes en PlayStation'}</p>
               </div>
-              <button type="button" onclick="PlatDex.navigate('trophy-room')" class="text-xs font-semibold text-[#4BA8FF] hover:underline">Ver Trophy Room &rarr;</button>
+              <div class="flex items-center gap-2">
+                <div class="flex bg-[#101A2B] p-0.5 rounded-xl border border-white/[0.08] text-[11px]">
+                  <button type="button" onclick="PlatDex.setDashboardConquestTab('PS')" class="px-2.5 py-1 rounded-lg font-bold transition ${!isSwConquest ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">Platinos (${allPsPlats.length})</button>
+                  <button type="button" onclick="PlatDex.setDashboardConquestTab('Switch')" class="px-2.5 py-1 rounded-lg font-bold transition ${isSwConquest ? 'bg-[#E45C67] text-white' : 'text-[#8DA4C3] hover:text-white'}">Switch 100% (${allSw100.length})</button>
+                </div>
+                <button type="button" onclick="PlatDex.openTrophyRoomEco('${isSwConquest ? 'Switch' : 'PS'}')" class="text-xs font-semibold ${isSwConquest ? 'text-[#E45C67]' : 'text-[#4BA8FF]'} hover:underline shrink-0">Ver vitrina &rarr;</button>
+              </div>
             </div>
-            ${latestPlats.length ? `
+            ${latestConquests.length ? `
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-                ${latestPlats.map((g) => posterCard(g)).join('')}
+                ${latestConquests.map((g) => posterCard(g)).join('')}
               </div>
-            ` : `<div class="pd-card p-6 text-xs text-[#8DA4C3]">Todavía no hay platinos o juegos al 100% registrados.</div>`}
+            ` : `<div class="pd-card p-6 text-xs text-[#8DA4C3]">${isSwConquest ? 'Todavía no tienes juegos de Nintendo completados al 100%.' : 'Todavía no tienes trofeos Platino registrados.'}</div>`}
           </div>
 
           <div class="pd-card-elevated p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#0070D1]/35">
