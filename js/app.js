@@ -86,6 +86,7 @@ function renderCurrentView() {
     case 'library': html = renderLibrary(); break;
     case 'game-detail': html = renderGameDetail(); break;
     case 'backlog': html = renderBacklog(); break;
+    case 'profile':
     case 'trophy-room': html = renderTrophyRoom(); break;
     case 'goals': html = renderGoals(); break;
     case 'wishlist': html = renderWishlist(); break;
@@ -214,8 +215,49 @@ function syncLinkedTrophyFromChecklist(gameId, item) {
   return null;
 }
 
+let wakeLockSentinel = null;
+
+function updateWakeLockUi(active) {
+  const btn = document.getElementById('btn-wakelock');
+  const dot = document.getElementById('wakelock-dot');
+  if (!btn || !dot) return;
+  if (active) {
+    btn.classList.add('border-emerald-400/50', 'text-emerald-300', 'bg-emerald-500/15');
+    btn.classList.remove('text-[#94A3B8]');
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+  } else {
+    btn.classList.remove('border-emerald-400/50', 'text-emerald-300', 'bg-emerald-500/15');
+    btn.classList.add('text-[#94A3B8]');
+    dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+  }
+}
+
 // Public Controller attached to window.PlatDex
 window.PlatDex = {
+  async toggleWakeLock() {
+    if (!('wakeLock' in navigator)) {
+      return notify('Tu navegador no soporta mantener pantalla encendida', 'info');
+    }
+    if (wakeLockSentinel) {
+      try { await wakeLockSentinel.release(); } catch (e) {}
+      wakeLockSentinel = null;
+      updateWakeLockUi(false);
+      notify('Pantalla automática restaurada');
+      return;
+    }
+    try {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+      wakeLockSentinel.addEventListener('release', () => {
+        wakeLockSentinel = null;
+        updateWakeLockUi(false);
+      });
+      updateWakeLockUi(true);
+      notify('Pantalla siempre encendida activa (Modo Compañero)', 'success');
+    } catch (err) {
+      notify('No se pudo activar pantalla encendida', 'error');
+    }
+  },
+
   undoLastToast() {
     triggerToastUndo();
   },

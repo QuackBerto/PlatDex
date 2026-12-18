@@ -139,22 +139,22 @@ export function renderBottomNav() {
   const hasTimer = Boolean(state.activeSession && state.activeSession.running);
 
   bar.innerHTML = `
+    <button type="button" onclick="PlatDex.navigate('profile')" class="bottom-nav-item ${(v === 'profile' || v === 'trophy-room') ? 'is-active' : ''}">
+      ${navIcon('trophy')}
+      <span>Mi Perfil</span>
+    </button>
     <button type="button" onclick="PlatDex.navigate('dashboard')" class="bottom-nav-item ${v === 'dashboard' ? 'is-active' : ''}">
       ${navIcon('home')}
-      <span>Inicio</span>
-    </button>
-    <button type="button" onclick="PlatDex.navigate('library')" class="bottom-nav-item ${v === 'library' ? 'is-active' : ''}">
-      ${navIcon('grid')}
-      <span>Biblioteca</span>
+      <span>En Vivo</span>
     </button>
     <button type="button" onclick="PlatDex.openActivePlayingGame()" class="bottom-nav-item ${v === 'game-detail' ? 'is-active' : ''}">
       ${navIcon('play')}
       <span>Jugando</span>
-      ${hasTimer ? '<span class="absolute top-1 right-4 w-2 h-2 rounded-full bg-[#39C98A] animate-pulse"></span>' : ''}
+      ${hasTimer ? '<span class="absolute top-1 right-4 w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>' : ''}
     </button>
-    <button type="button" onclick="PlatDex.navigate('trophy-room')" class="bottom-nav-item ${v === 'trophy-room' ? 'is-active' : ''}">
-      ${navIcon('trophy')}
-      <span>Trofeos</span>
+    <button type="button" onclick="PlatDex.navigate('library')" class="bottom-nav-item ${v === 'library' ? 'is-active' : ''}">
+      ${navIcon('grid')}
+      <span>Biblioteca</span>
     </button>
     <button type="button" onclick="PlatDex.toggleMobileSidebar(true)" class="bottom-nav-item">
       ${navIcon('menu')}

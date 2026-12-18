@@ -1,5 +1,5 @@
 import {
-  state, saveState, getGameById, isNintendo, isNoPlatPs, getRealDate, logActivity,
+  state, saveState, getGameById, isNintendo, isNoPlatPs, getPlayerStats, getRealDate, logActivity,
   getTrophyGuide, setTrophyGuide, getTrophyMeta, setTrophyMeta, normalizeTrophyKey
 } from './store.js';
 import { esc, trophySvg, renderCover, cleanCoverUrl, formatShortDate, notify, celebrate } from './ui.js';
@@ -871,93 +871,133 @@ export function updateTrophyRoomListOnly() {
 export function renderTrophyRoom() {
   const f = state.trophyRoomFilter;
   const { activeEco, psPlats, sw100, psNoPlat100, ecoConquests, pieces } = getFilteredTrophyRoomPieces();
+  const stats = getPlayerStats();
   const isSwTab = activeEco === 'Switch';
   const isNoPlatTab = activeEco === 'PS_NOPLAT';
   const years = Array.from(new Set(ecoConquests.map((g) => getRealDate(g)?.getFullYear()).filter(Boolean))).sort((a, b) => b - a);
   const et = (state.psnProfile && state.psnProfile.earnedTrophies) || {};
   const curator = isSwTab ? state.curatorSW : state.curatorPS;
 
+  const avatarUrl = state.profile.avatar || (state.psnProfile && state.psnProfile.avatar) || '';
+  const playerName = state.profile.name || 'lQuackBertol';
+  const playingNow = state.games.find((g) => g.status === 'Jugando') || null;
+  const latestPlat = psPlats.slice().sort((a, b) => (getRealDate(b)?.getTime() || 0) - (getRealDate(a)?.getTime() || 0))[0] || null;
+  const bannerCover = cleanCoverUrl(playingNow || latestPlat);
+
   const ecoHours = ecoConquests.reduce((sum, g) => sum + (Number(g.duration) || 0), 0);
   const ecoAvgDiff = ecoConquests.length
     ? (ecoConquests.reduce((sum, g) => sum + (Number(g.difficulty) || 0), 0) / ecoConquests.length).toFixed(1)
     : '-';
 
+  const rankTitle = (curator && curator.archetype)
+    || (psPlats.length >= 50 ? 'Leyenda del Platino' : psPlats.length >= 20 ? 'Cazador Veterano' : 'Completista en Ascenso');
+
   return `
-    <div class="space-y-5">
-      <!-- Separate Ecosystem Tabs: Platinos PS | 100% Switch | 100% PS (Sin Platino) -->
-      <div class="pd-subtabs no-scrollbar">
-        <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'PS')" class="pd-subtab ${activeEco === 'PS' ? 'is-active' : ''}">
-          Platinos PlayStation (${psPlats.length})
-        </button>
-        <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'Switch')" class="pd-subtab ${isSwTab ? '!bg-[#E45C67] !text-white shadow-lg shadow-[#E45C67]/25' : ''}">
-          100% Nintendo Switch (${sw100.length})
-        </button>
-        <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'PS_NOPLAT')" class="pd-subtab ${isNoPlatTab ? '!bg-[#39C98A] !text-[#080D18] shadow-lg shadow-[#39C98A]/25' : ''}">
-          100% PS Sin Platino (${psNoPlat100.length})
-        </button>
+    <div class="space-y-6">
+      <!-- GAMER PROFILE CENTERPIECE HERO -->
+      <div class="relative rounded-3xl overflow-hidden border border-white/[0.12] bg-[#090E1C] shadow-2xl">
+        ${bannerCover ? `<div class="absolute inset-0 bg-cover bg-center opacity-25 blur-2xl scale-110" style="background-image:url('${esc(bannerCover)}')"></div>` : ''}
+        <div class="absolute inset-0 bg-gradient-to-r from-[#05070E] via-[#090F22]/85 to-[#0A1128]/60"></div>
+        <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-gradient-to-br from-[#0084FF]/25 via-[#A855F7]/20 to-transparent blur-3xl pointer-events-none"></div>
+
+        <div class="relative z-10 p-6 md:p-8 space-y-6">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <!-- Avatar + Identity + Level -->
+            <div class="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0">
+              <div class="profile-avatar-ring w-20 h-20 sm:w-24 sm:h-24 shrink-0">
+                <div class="w-full h-full rounded-full overflow-hidden bg-[#0B1220] flex items-center justify-center text-2xl font-extrabold text-sky-300">
+                  ${avatarUrl
+                    ? `<img src="${esc(avatarUrl)}" referrerpolicy="no-referrer" class="w-full h-full object-cover">`
+                    : esc(playerName.slice(0, 2).toUpperCase())}
+                </div>
+              </div>
+              <div class="min-w-0 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500/25 to-violet-500/25 text-sky-300 border border-sky-400/40">${esc(rankTitle)}</span>
+                  ${state.psnProfile?.trophyLevel ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-amber-300 border border-amber-400/30">PSN Nv. ${state.psnProfile.trophyLevel}</span>` : ''}
+                </div>
+                <h1 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight truncate">${esc(playerName)}</h1>
+                <div class="flex items-center gap-3 max-w-xs pt-0.5">
+                  <span class="text-[11px] font-mono font-bold text-sky-300 shrink-0">NV. ${stats.level}</span>
+                  <div class="flex-1 h-2 rounded-full bg-white/10 overflow-hidden">
+                    <div class="bar-fill h-full bg-gradient-to-r from-[#0084FF] via-[#38BDF8] to-[#A855F7]" style="width:${stats.levelProgress}%"></div>
+                  </div>
+                  <span class="text-[10px] font-mono text-slate-400 shrink-0">${stats.xp.toLocaleString()} XP</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Companion Pill (Always-Open Utility) -->
+            ${playingNow ? `
+              <button type="button" onclick="PlatDex.openGame('${esc(playingNow.id)}', 'trophies')" class="group text-left p-3.5 rounded-2xl bg-[#0D162B]/90 hover:bg-[#142240] border border-sky-400/35 hover:border-sky-300 transition flex items-center gap-3.5 shrink-0 max-w-sm shadow-lg shadow-sky-500/10">
+                <div class="w-11 aspect-[2/3] rounded-lg overflow-hidden shrink-0 border border-white/15">${renderCover(playingNow, 'w-full h-full')}</div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">Jugando ahora</span>
+                  </div>
+                  <p class="text-xs font-bold text-white truncate mt-0.5 group-hover:text-sky-300 transition">${esc(playingNow.title)}</p>
+                  <p class="text-[10px] font-mono text-slate-400 mt-0.5">${esc(playingNow.platform)} · ${playingNow.progress || 0}% · Abrir trofeos &rarr;</p>
+                </div>
+              </button>
+            ` : ''}
+          </div>
+
+          <!-- 3-ECOSYSTEM SEPARATED CONQUEST COUNTERS (NEVER MIXED) -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2">
+            <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'PS')" class="text-left p-4 rounded-2xl border transition-all ${activeEco === 'PS' ? 'bg-gradient-to-br from-[#0084FF]/25 via-[#0F1B35] to-[#A855F7]/20 border-sky-400/60 shadow-lg shadow-sky-500/20' : 'bg-[#0B1222]/80 border-white/[0.08] hover:border-sky-400/40'}">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">Platinos PlayStation</span>
+                ${trophySvg('platinum', 'w-5 h-5')}
+              </div>
+              <p class="text-3xl font-extrabold font-mono text-white mt-1.5">${psPlats.length}</p>
+              <div class="flex items-center gap-3 mt-2 text-[11px] font-mono text-slate-300">
+                <span class="inline-flex items-center gap-1">${trophySvg('gold', 'w-3.5 h-3.5')}${et.gold ?? '-'}</span>
+                <span class="inline-flex items-center gap-1">${trophySvg('silver', 'w-3.5 h-3.5')}${et.silver ?? '-'}</span>
+                <span class="inline-flex items-center gap-1">${trophySvg('bronze', 'w-3.5 h-3.5')}${et.bronze ?? '-'}</span>
+              </div>
+            </button>
+
+            <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'Switch')" class="text-left p-4 rounded-2xl border transition-all ${isSwTab ? 'bg-gradient-to-br from-[#FF3B5C]/25 via-[#1C0F1C] to-[#FB7185]/15 border-rose-400/60 shadow-lg shadow-rose-500/20' : 'bg-[#0B1222]/80 border-white/[0.08] hover:border-rose-400/40'}">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-400">100% Nintendo Switch</span>
+                <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono text-[10px] font-bold">100%</span>
+              </div>
+              <p class="text-3xl font-extrabold font-mono text-white mt-1.5">${sw100.length}</p>
+              <p class="text-[11px] text-slate-400 mt-2">Switch y Switch 2 · Vitrina independiente</p>
+            </button>
+
+            <button type="button" onclick="PlatDex.setTrophyRoomFilter('eco', 'PS_NOPLAT')" class="text-left p-4 rounded-2xl border transition-all ${isNoPlatTab ? 'bg-gradient-to-br from-emerald-500/25 via-[#0B1E1E] to-teal-500/15 border-emerald-400/60 shadow-lg shadow-emerald-500/20' : 'bg-[#0B1222]/80 border-white/[0.08] hover:border-emerald-400/40'}">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">100% PS Sin Platino</span>
+                <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold">PSN</span>
+              </div>
+              <p class="text-3xl font-extrabold font-mono text-white mt-1.5">${psNoPlat100.length}</p>
+              <p class="text-[11px] text-slate-400 mt-2">Juegos PS4/PS5 sin trofeo Platino</p>
+            </button>
+          </div>
+
+          ${(curator && activeEco === 'PS') ? `
+            <div class="rounded-2xl bg-white/[0.04] border border-white/[0.08] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p class="text-xs text-slate-300 leading-relaxed"><span class="text-amber-300 font-bold">Placa del Salón:</span> ${esc(curator.plaque || '')}</p>
+              <button type="button" onclick="PlatDex.refreshCuratorPlaque()" class="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-lg bg-white/10 hover:bg-sky-500 text-white transition">Actualizar placa IA</button>
+            </div>
+          ` : ''}
+        </div>
       </div>
 
-      <!-- Trophy Room Header -->
-      <div class="pd-card p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 ${isSwTab ? 'border-[#E45C67]/30' : (isNoPlatTab ? 'border-[#39C98A]/35' : 'border-[#4BA8FF]/25')}">
-        <div class="space-y-1">
-          <span class="text-[10px] font-bold uppercase tracking-[0.2em] ${isSwTab ? 'text-[#E45C67]' : (isNoPlatTab ? 'text-[#39C98A]' : 'text-[#4BA8FF]')}">${isSwTab ? 'Vitrina Nintendo' : (isNoPlatTab ? 'Vitrina PlayStation · Sin Platino' : 'Vitrina PlayStation')}</span>
-          <h1 class="text-2xl md:text-3xl font-extrabold text-[#E8F1FF]">${isSwTab ? 'Completados al 100% · Switch' : (isNoPlatTab ? '100% PlayStation (Sin Platino)' : 'Mis Platinos · Trophy Room')}</h1>
-          <p class="text-xs text-[#8DA4C3]">${isSwTab ? `${sw100.length} juegos completados al 100% en Switch / Switch 2 (numeración independiente)` : (isNoPlatTab ? `${psNoPlat100.length} juegos de PS4/PS5 sin trofeo Platino llevados al 100% (numeración independiente)` : `${psPlats.length} trofeos Platino conseguidos en PS4 y PS5 (numeración independiente)`)}</p>
-        </div>
-
-        ${activeEco === 'PS' ? `
-          <div class="flex flex-wrap items-center gap-4 bg-[#0B1220] border border-white/[0.08] rounded-2xl px-5 py-3.5">
-            <div>
-              <p class="text-[10px] uppercase text-[#8DA4C3]">Nivel PSN</p>
-              <p class="text-xl font-extrabold font-mono text-[#E8F1FF]">${state.psnProfile?.trophyLevel || '-'}</p>
-            </div>
-            <div class="h-8 w-px bg-white/10"></div>
-            <div class="flex items-center gap-4">
-              <div class="flex items-center gap-1.5">${trophySvg('platinum')}<span class="font-mono text-xs font-bold">${et.platinum ?? psPlats.length}</span></div>
-              <div class="flex items-center gap-1.5">${trophySvg('gold')}<span class="font-mono text-xs font-bold">${et.gold ?? '-'}</span></div>
-              <div class="flex items-center gap-1.5">${trophySvg('silver')}<span class="font-mono text-xs font-bold">${et.silver ?? '-'}</span></div>
-              <div class="flex items-center gap-1.5">${trophySvg('bronze')}<span class="font-mono text-xs font-bold">${et.bronze ?? '-'}</span></div>
-            </div>
-          </div>
-        ` : `
-          <div class="flex flex-wrap items-center gap-5 bg-[#0B1220] border ${isSwTab ? 'border-[#E45C67]/25' : 'border-[#39C98A]/25'} rounded-2xl px-5 py-3.5">
-            <div>
-              <p class="text-[10px] uppercase text-[#8DA4C3]">${isSwTab ? '100% Switch' : '100% Sin Plat.'}</p>
-              <p class="text-xl font-extrabold font-mono ${isSwTab ? 'text-[#E45C67]' : 'text-[#39C98A]'}">${ecoConquests.length}</p>
-            </div>
-            <div class="h-8 w-px bg-white/10"></div>
-            <div>
-              <p class="text-[10px] uppercase text-[#8DA4C3]">Horas est.</p>
-              <p class="text-base font-extrabold font-mono text-[#E8F1FF]">${ecoHours.toLocaleString()}h</p>
-            </div>
-            <div class="h-8 w-px bg-white/10"></div>
-            <div>
-              <p class="text-[10px] uppercase text-[#8DA4C3]">Dif. prom.</p>
-              <p class="text-base font-extrabold font-mono text-[#E7B957]">${ecoAvgDiff}/10</p>
-            </div>
-          </div>
-        `}
-      </div>
-
-      ${(curator && activeEco === 'PS') ? `
-        <div class="pd-card-elevated p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p class="text-xs font-bold text-[#E7B957]">${esc(curator.archetype || 'Cazador de Platinos')}</p>
-            <p class="text-xs text-[#8DA4C3] mt-0.5 leading-relaxed">${esc(curator.plaque || '')}</p>
-          </div>
-          <button type="button" onclick="PlatDex.refreshCuratorPlaque()" class="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#101A2B] border border-white/10 hover:border-[#4BA8FF] text-[#E8F1FF] transition">Actualizar placa IA</button>
-        </div>
-      ` : ''}
-
-      <!-- Controls -->
+      <!-- SALÓN DE TROFEOS CONTROLS -->
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex bg-[#101A2B] p-1 rounded-xl border border-white/[0.08] text-xs">
-          <button type="button" onclick="PlatDex.setTrophyRoomMode('grid')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'grid' ? (isSwTab ? 'bg-[#E45C67] text-white' : (isNoPlatTab ? 'bg-[#39C98A] text-[#080D18]' : 'bg-[#0070D1] text-white')) : 'text-[#8DA4C3] hover:text-white'}">Vitrina</button>
-          <button type="button" onclick="PlatDex.setTrophyRoomMode('hall')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'hall' ? (isSwTab ? 'bg-[#E45C67] text-white' : (isNoPlatTab ? 'bg-[#39C98A] text-[#080D18]' : 'bg-[#0070D1] text-white')) : 'text-[#8DA4C3] hover:text-white'}">Trophy Hall 3D</button>
+        <div class="flex items-center gap-3">
+          <div class="flex bg-[#0A0F1E] p-1 rounded-xl border border-white/[0.09] text-xs">
+            <button type="button" onclick="PlatDex.setTrophyRoomMode('grid')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'grid' ? (isSwTab ? 'bg-[#FF3B5C] text-white' : (isNoPlatTab ? 'bg-emerald-500 text-[#05070E]' : 'bg-[#0084FF] text-white')) : 'text-slate-400 hover:text-white'}">Vitrina</button>
+            <button type="button" onclick="PlatDex.setTrophyRoomMode('hall')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${state.trophyRoomMode === 'hall' ? (isSwTab ? 'bg-[#FF3B5C] text-white' : (isNoPlatTab ? 'bg-emerald-500 text-[#05070E]' : 'bg-[#0084FF] text-white')) : 'text-slate-400 hover:text-white'}">Salón 3D</button>
+          </div>
+          <span class="hidden sm:inline text-xs font-mono text-slate-400">${ecoConquests.length} títulos · ${ecoHours.toLocaleString()}h · Dif. ${ecoAvgDiff}/10</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <input type="text" id="trophy-room-search-input" value="${esc(f.search)}" oninput="PlatDex.setTrophyRoomFilter('search', this.value)" placeholder="Buscar título..." class="pd-input w-44">
+          <input type="text" id="trophy-room-search-input" value="${esc(f.search)}" oninput="PlatDex.setTrophyRoomFilter('search', this.value)" placeholder="Buscar en tu salón..." class="pd-input w-44">
           ${years.length ? `
             <select onchange="PlatDex.setTrophyRoomFilter('year', this.value)" class="pd-input">
               <option value="all" ${f.year === 'all' ? 'selected' : ''}>Todos los años</option>

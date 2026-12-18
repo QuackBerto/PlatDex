@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.5.1';
+export const APP_VERSION = '3.0';
 
 export const API_URL = 'https://script.google.com/macros/s/AKfycbzBXQnyg0p0FShNtsG9YUWHNWI8SfVuLbypxJO_yxUcZw6ELPL-cD0R2brV5zGUYFqw0Q/exec';
 
@@ -15,13 +15,13 @@ export const STATUSES = [
 ];
 
 export const STATUS_META = {
-  'Pendiente': { label: 'Pendiente', color: 'text-[#8DA4C3]', bg: 'bg-[#1E3049]', border: 'border-white/10' },
-  'Jugando': { label: 'Jugando', color: 'text-[#4BA8FF]', bg: 'bg-[#0070D1]/20', border: 'border-[#4BA8FF]/35' },
-  'En pausa': { label: 'En pausa', color: 'text-[#E7B957]', bg: 'bg-[#E7B957]/15', border: 'border-[#E7B957]/30' },
-  'Completado': { label: 'Completado', color: 'text-indigo-300', bg: 'bg-indigo-500/20', border: 'border-indigo-400/30' },
-  'Platinado': { label: 'Platino conseguido', color: 'text-[#4BA8FF]', bg: 'bg-[#0070D1]/25', border: 'border-[#4BA8FF]/50' },
-  '100% Completado': { label: '100% completado', color: 'text-[#39C98A]', bg: 'bg-[#39C98A]/15', border: 'border-[#39C98A]/35' },
-  'Abandonado': { label: 'Abandonado', color: 'text-[#E45C67]', bg: 'bg-[#E45C67]/15', border: 'border-[#E45C67]/30' }
+  'Pendiente': { label: 'Pendiente', color: 'text-slate-300', bg: 'bg-slate-800/80', border: 'border-white/10' },
+  'Jugando': { label: 'Jugando', color: 'text-sky-300', bg: 'bg-sky-500/20', border: 'border-sky-400/40' },
+  'En pausa': { label: 'En pausa', color: 'text-amber-300', bg: 'bg-amber-500/15', border: 'border-amber-400/35' },
+  'Completado': { label: 'Completado', color: 'text-violet-300', bg: 'bg-violet-500/20', border: 'border-violet-400/35' },
+  'Platinado': { label: 'Platino conseguido', color: 'text-cyan-300', bg: 'bg-gradient-to-r from-blue-600/30 to-violet-600/30', border: 'border-cyan-400/50' },
+  '100% Completado': { label: '100% completado', color: 'text-emerald-300', bg: 'bg-emerald-500/20', border: 'border-emerald-400/40' },
+  'Abandonado': { label: 'Abandonado', color: 'text-rose-300', bg: 'bg-rose-500/15', border: 'border-rose-400/35' }
 };
 
 export const CHECKLIST_CATEGORIES = [
@@ -36,26 +36,19 @@ export const CHECKLIST_CATEGORIES = [
   'General'
 ];
 
-// Navegación simplificada (9 secciones agrupando vistas hermanas con pestañas internas)
+// Navegación v3.0 — Enfocada 100% en el compañero de completismo (sin Mi colección ni Journal)
 export const NAV_GROUPS = [
   {
-    title: 'Principal',
+    title: 'Compañero',
     items: [
-      { id: 'dashboard', label: 'Inicio', icon: 'home', match: ['dashboard'] },
-      { id: 'library', label: 'Mi biblioteca', icon: 'grid', match: ['library', 'game-detail'] },
-      { id: 'backlog', label: 'Backlog y Plan', icon: 'layers', match: ['backlog', 'planner', 'goals'] },
-      { id: 'trophy-room', label: 'Mis trofeos', icon: 'trophy', match: ['trophy-room'] }
+      { id: 'profile', label: 'Mi Perfil y Salón', icon: 'trophy', match: ['profile', 'trophy-room'] },
+      { id: 'dashboard', label: 'En Vivo', icon: 'home', match: ['dashboard'] },
+      { id: 'library', label: 'Mi Biblioteca', icon: 'grid', match: ['library', 'game-detail'] },
+      { id: 'backlog', label: 'Backlog y Plan', icon: 'layers', match: ['backlog', 'planner', 'goals'] }
     ]
   },
   {
-    title: 'Colección',
-    items: [
-      { id: 'collections', label: 'Mi colección', icon: 'folder', match: ['collections', 'wishlist', 'physical'] },
-      { id: 'journal', label: 'Gaming Journal', icon: 'book', match: ['journal'] }
-    ]
-  },
-  {
-    title: 'Análisis y Herramientas',
+    title: 'Inteligencia y Canal',
     items: [
       { id: 'stats', label: 'Estadísticas', icon: 'chart', match: ['stats', 'rankings', 'wrapped'] },
       { id: 'youtube', label: 'Radar YouTube', icon: 'video', match: ['youtube'] },

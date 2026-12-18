@@ -58,7 +58,7 @@ export const state = {
   },
 
   // UI transient state
-  currentView: 'dashboard',
+  currentView: 'profile',
   activeGameId: null,
   activeGameTab: 'summary',
   sidebarCollapsed: false,
