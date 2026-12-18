@@ -1,4 +1,4 @@
-const CACHE_NAME = 'platdex-shell-v3.0';
+const CACHE_NAME = 'platdex-shell-v3.2';
 
 const APP_SHELL = [
   './',

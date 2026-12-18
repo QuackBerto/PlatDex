@@ -39,13 +39,13 @@ function renderSourcesRow(sources, grounded, generatedAt) {
   const valid = (Array.isArray(sources) ? sources : []).filter((s) => safeExternalUrl(s && s.url));
   if (!valid.length && !generatedAt) return '';
   return `
-    <div class="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8DA4C3]">
+    <div class="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9892B0]">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${grounded ? 'bg-[#39C98A]/15 text-[#39C98A] border border-[#39C98A]/30' : 'bg-white/5 text-[#8DA4C3] border border-white/10'}">
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${grounded ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30' : 'bg-white/5 text-[#9892B0] border border-white/10'}">
           ${grounded ? 'Verificado con Google Search' : 'Analizado con Gemini IA'}
         </span>
         ${valid.map((s) => `
-          <a href="${esc(safeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded-md bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.08] text-[#4BA8FF] hover:underline truncate max-w-[170px]" title="${esc(s.title)}">
+          <a href="${esc(safeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded-md bg-[#141122] hover:bg-[#241E3D] border border-white/[0.08] text-[#C4B5FD] hover:underline truncate max-w-[170px]" title="${esc(s.title)}">
             ${esc(s.title)}
           </a>
         `).join('')}
@@ -94,15 +94,15 @@ export function renderYouTubeHub() {
       <!-- Hub Header -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E45C67]">Radar de contenido · YouTube</span>
-          <h1 class="text-2xl md:text-3xl font-extrabold text-[#E8F1FF] tracking-tight mt-0.5">Elige tu próximo video</h1>
+          <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-rose-400">Radar de contenido · YouTube</span>
+          <h1 class="text-2xl md:text-3xl font-extrabold text-[#F3F0FF] tracking-tight mt-0.5">Elige tu próximo video</h1>
         </div>
         <div class="flex items-center gap-2">
           ${ytUI.tab !== 'eval' && ytUI.tab !== 'arena' ? `
-            <div class="flex bg-[#101A2B] p-1 rounded-xl border border-white/[0.08] text-xs">
-              <button type="button" onclick="PlatDex.ytSetEco('PS')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.eco === 'PS' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">PlayStation</button>
-              <button type="button" onclick="PlatDex.ytSetEco('Switch')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.eco === 'Switch' ? 'bg-[#E45C67] text-white' : 'text-[#8DA4C3] hover:text-white'}">Switch</button>
-              <button type="button" onclick="PlatDex.ytSetEco('ALL')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.eco === 'ALL' ? 'bg-[#1E3049] text-[#E8F1FF]' : 'text-[#8DA4C3] hover:text-white'}">Todos</button>
+            <div class="flex bg-[#141122] p-1 rounded-xl border border-white/[0.08] text-xs">
+              <button type="button" onclick="PlatDex.ytSetEco('PS')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.eco === 'PS' ? 'bg-[#7C3AED] text-white' : 'text-[#9892B0] hover:text-white'}">PlayStation</button>
+              <button type="button" onclick="PlatDex.ytSetEco('Switch')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.eco === 'Switch' ? 'bg-rose-500 text-white' : 'text-[#9892B0] hover:text-white'}">Switch</button>
+              <button type="button" onclick="PlatDex.ytSetEco('ALL')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.eco === 'ALL' ? 'bg-[#241E3D] text-[#F3F0FF]' : 'text-[#9892B0] hover:text-white'}">Todos</button>
             </div>
           ` : ''}
         </div>
@@ -132,38 +132,38 @@ function renderRadarTab() {
   const isLoading = ytUI.loadingRadar;
 
   const sections = [
-    { key: 'hype', title: 'Aprovecha el hype actual', subtitle: 'Juegos que ya tienes y hoy están sonando (remakes, secuelas, series o tendencias)', accent: 'text-[#E45C67]', border: 'border-[#E45C67]/30', badgeBg: 'bg-[#E45C67]/15 text-[#E45C67]' },
-    { key: 'efficiency', title: 'Mejor relación Horas / Vistas', subtitle: 'Títulos atractivos y ágiles (~10–25h) para sacar videos constantes sin desaparecer', accent: 'text-[#39C98A]', border: 'border-[#39C98A]/30', badgeBg: 'bg-[#39C98A]/15 text-[#39C98A]' },
-    { key: 'suffering', title: 'Reto extremo / Sufrimiento', subtitle: 'Jefes icónicos o trofeos brutales que generan alto clic y retención', accent: 'text-[#E7B957]', border: 'border-[#E7B957]/30', badgeBg: 'bg-[#E7B957]/15 text-[#E7B957]' },
-    { key: 'redemption', title: 'Historias de redención', subtitle: 'Empezados o abandonados ideales para "Volví por el platino que me venció"', accent: 'text-[#4BA8FF]', border: 'border-[#4BA8FF]/30', badgeBg: 'bg-[#0070D1]/20 text-[#4BA8FF]' }
+    { key: 'hype', title: 'Aprovecha el hype actual', subtitle: 'Juegos que ya tienes y hoy están sonando (remakes, secuelas, series o tendencias)', accent: 'text-rose-400', border: 'border-rose-400/30', badgeBg: 'bg-rose-500/15 text-rose-400' },
+    { key: 'efficiency', title: 'Mejor relación Horas / Vistas', subtitle: 'Títulos atractivos y ágiles (~10–25h) para sacar videos constantes sin desaparecer', accent: 'text-emerald-300', border: 'border-emerald-400/30', badgeBg: 'bg-emerald-500/15 text-emerald-300' },
+    { key: 'suffering', title: 'Reto extremo / Sufrimiento', subtitle: 'Jefes icónicos o trofeos brutales que generan alto clic y retención', accent: 'text-amber-300', border: 'border-amber-400/30', badgeBg: 'bg-amber-400/15 text-amber-300' },
+    { key: 'redemption', title: 'Historias de redención', subtitle: 'Empezados o abandonados ideales para "Volví por el platino que me venció"', accent: 'text-[#C4B5FD]', border: 'border-[#8B5CF6]/30', badgeBg: 'bg-[#7C3AED]/20 text-[#C4B5FD]' }
   ];
 
   return `
     <div class="space-y-5">
-      <div class="pd-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-[#4BA8FF]/25">
+      <div class="pd-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-[#8B5CF6]/25">
         <div class="space-y-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Gemini AI + Google Search en vivo</span>
-          <h2 class="text-base font-bold text-[#E8F1FF]">Escáner de Potencial YouTube sobre tu Backlog</h2>
-          <p class="text-xs text-[#8DA4C3] max-w-2xl leading-relaxed">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD]">Gemini AI + Google Search en vivo</span>
+          <h2 class="text-base font-bold text-[#F3F0FF]">Escáner de Potencial YouTube sobre tu Backlog</h2>
+          <p class="text-xs text-[#9892B0] max-w-2xl leading-relaxed">
             Cruza tu lista real de pendientes con tendencias actuales en internet para proponerte los mejores candidatos divididos en <b>Hype</b>, <b>Horas/Vistas</b>, <b>Reto extremo</b> y <b>Redención</b>.
           </p>
         </div>
-        <button type="button" ${isLoading ? 'disabled' : ''} onclick="PlatDex.ytScanRadar()" class="shrink-0 px-5 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-extrabold transition shadow-lg shadow-[#0070D1]/25">
+        <button type="button" ${isLoading ? 'disabled' : ''} onclick="PlatDex.ytScanRadar()" class="shrink-0 px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white disabled:opacity-60 text-white text-xs font-extrabold transition shadow-lg shadow-[#7C3AED]/25">
           ${isLoading ? 'Escaneando tendencias...' : (cached ? 'Volver a escanear (IA)' : 'Escanear mi Backlog (IA)')}
         </button>
       </div>
 
       ${isLoading ? `
         <div class="pd-card p-12 text-center space-y-3">
-          <div class="inline-block w-7 h-7 border-2 border-white/15 border-t-[#4BA8FF] rounded-full animate-spin"></div>
-          <p class="text-sm font-bold text-[#E8F1FF]">Buscando tendencias actuales y analizando tu backlog...</p>
-          <p class="text-xs text-[#8DA4C3]">Cruzando tus juegos con Google Search para detectar oportunidades reales de video.</p>
+          <div class="inline-block w-7 h-7 border-2 border-white/15 border-t-[#A78BFA] rounded-full animate-spin"></div>
+          <p class="text-sm font-bold text-[#F3F0FF]">Buscando tendencias actuales y analizando tu backlog...</p>
+          <p class="text-xs text-[#9892B0]">Cruzando tus juegos con Google Search para detectar oportunidades reales de video.</p>
         </div>
       ` : cached ? `
         ${cached.headline ? `
-          <div class="pd-card-elevated p-4 border-[#39C98A]/35 flex items-start gap-3">
-            <span class="px-2 py-0.5 rounded-md bg-[#39C98A]/15 text-[#39C98A] text-[10px] font-extrabold uppercase shrink-0 mt-0.5">Oportunidad</span>
-            <p class="text-xs sm:text-sm font-semibold text-[#E8F1FF] leading-relaxed">${esc(cached.headline)}</p>
+          <div class="pd-card-elevated p-4 border-emerald-400/35 flex items-start gap-3">
+            <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[10px] font-extrabold uppercase shrink-0 mt-0.5">Oportunidad</span>
+            <p class="text-xs sm:text-sm font-semibold text-[#F3F0FF] leading-relaxed">${esc(cached.headline)}</p>
           </div>
         ` : ''}
 
@@ -174,7 +174,7 @@ function renderRadarTab() {
               <div class="pd-card p-5 space-y-4 ${sec.border}">
                 <div>
                   <h3 class="text-sm font-extrabold ${sec.accent}">${sec.title}</h3>
-                  <p class="text-[11px] text-[#8DA4C3] mt-0.5">${sec.subtitle}</p>
+                  <p class="text-[11px] text-[#9892B0] mt-0.5">${sec.subtitle}</p>
                 </div>
                 ${items.length ? `
                   <div class="space-y-3">
@@ -182,38 +182,38 @@ function renderRadarTab() {
                       const g = getGameById(it.id);
                       if (!g) return '';
                       return `
-                        <div class="p-3.5 rounded-xl bg-[#101A2B] border border-white/[0.07] hover:border-white/[0.18] transition space-y-2.5">
+                        <div class="p-3.5 rounded-xl bg-[#141122] border border-white/[0.07] hover:border-white/[0.18] transition space-y-2.5">
                           <div class="flex items-start gap-3">
                             <div onclick="PlatDex.openGame('${esc(g.id)}')" class="w-14 aspect-[2/3] rounded-lg overflow-hidden shrink-0 border border-white/10 cursor-pointer">
                               ${renderCover(g, 'w-full h-full')}
                             </div>
                             <div class="min-w-0 flex-1 space-y-1">
                               <div class="flex items-center justify-between gap-2">
-                                <button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="text-sm font-bold text-[#E8F1FF] hover:text-[#4BA8FF] truncate text-left">${esc(g.title)}</button>
+                                <button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="text-sm font-bold text-[#F3F0FF] hover:text-[#C4B5FD] truncate text-left">${esc(g.title)}</button>
                                 <span class="px-2 py-0.5 rounded-md font-mono text-[10px] font-extrabold shrink-0 ${sec.badgeBg}">${it.score}/10</span>
                               </div>
-                              <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-[#8DA4C3]">
+                              <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-[#9892B0]">
                                 ${platformBadge(g.platform)}
                                 <span>${g.duration || 0}h · Dif. ${g.difficulty || '-'}/10</span>
-                                ${Number(g.progress) > 0 ? `<span class="text-[#4BA8FF]">· ${g.progress}%</span>` : ''}
+                                ${Number(g.progress) > 0 ? `<span class="text-[#C4B5FD]">· ${g.progress}%</span>` : ''}
                               </div>
-                              <p class="text-xs text-[#E8F1FF]/90 leading-relaxed pt-0.5">${esc(it.hook)}</p>
+                              <p class="text-xs text-[#F3F0FF]/90 leading-relaxed pt-0.5">${esc(it.hook)}</p>
                             </div>
                           </div>
                           ${it.titleIdea ? `
-                            <div class="rounded-lg bg-[#080D18]/80 border border-white/[0.06] px-3 py-2 text-[11px] text-[#8DA4C3]">
-                              <span class="text-[#4BA8FF] font-bold">Idea de título:</span> "${esc(it.titleIdea)}"
+                            <div class="rounded-lg bg-[#0C0A14]/80 border border-white/[0.06] px-3 py-2 text-[11px] text-[#9892B0]">
+                              <span class="text-[#C4B5FD] font-bold">Idea de título:</span> "${esc(it.titleIdea)}"
                             </div>
                           ` : ''}
                           <div class="flex flex-wrap items-center justify-end gap-2">
-                            <button type="button" onclick="PlatDex.ytEvaluateFromLibrary('${esc(g.id)}')" class="px-3 py-1.5 rounded-lg bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-[11px] font-bold text-[#E8F1FF] transition">Evaluar a fondo</button>
-                            <button type="button" onclick="PlatDex.quickChangeStatus('${esc(g.id)}', 'Jugando')" class="px-3 py-1.5 rounded-lg bg-[#0070D1]/20 hover:bg-[#0070D1] border border-[#4BA8FF]/35 text-[11px] font-bold text-[#4BA8FF] hover:text-white transition">Elegir para jugar</button>
+                            <button type="button" onclick="PlatDex.ytEvaluateFromLibrary('${esc(g.id)}')" class="px-3 py-1.5 rounded-lg bg-[#1B172E] hover:bg-[#241E3D] border border-white/10 text-[11px] font-bold text-[#F3F0FF] transition">Evaluar a fondo</button>
+                            <button type="button" onclick="PlatDex.quickChangeStatus('${esc(g.id)}', 'Jugando')" class="px-3 py-1.5 rounded-lg bg-[#7C3AED]/20 hover:bg-[#7C3AED] border border-[#8B5CF6]/35 text-[11px] font-bold text-[#C4B5FD] hover:text-white transition">Elegir para jugar</button>
                           </div>
                         </div>
                       `;
                     }).join('')}
                   </div>
-                ` : `<p class="text-xs text-[#8DA4C3] py-4 text-center">Sin candidatos destacados en esta categoría para el filtro actual.</p>`}
+                ` : `<p class="text-xs text-[#9892B0] py-4 text-center">Sin candidatos destacados en esta categoría para el filtro actual.</p>`}
               </div>
             `;
           }).join('')}
@@ -222,8 +222,8 @@ function renderRadarTab() {
         <div class="pd-card px-5 py-3">${renderSourcesRow(cached.sources, cached.grounded, cached.generatedAt)}</div>
       ` : `
         <div class="pd-card p-10 text-center space-y-3">
-          <p class="text-sm font-bold text-[#E8F1FF]">Aún no has escaneado tu backlog para YouTube</p>
-          <p class="text-xs text-[#8DA4C3] max-w-md mx-auto leading-relaxed">
+          <p class="text-sm font-bold text-[#F3F0FF]">Aún no has escaneado tu backlog para YouTube</p>
+          <p class="text-xs text-[#9892B0] max-w-md mx-auto leading-relaxed">
             Pulsa <b>"Escanear mi Backlog (IA)"</b> para detectar qué juegos que ya tienes en tu colección tienen mejor oportunidad de vistas, retención y tiempo de grabación ahora mismo.
           </p>
         </div>
@@ -242,10 +242,10 @@ function renderEvaluatorTab() {
   const isLoading = ytUI.loadingEval;
 
   const toneMeta = {
-    good: 'bg-[#39C98A]/15 text-[#39C98A] border-[#39C98A]/40',
-    info: 'bg-[#0070D1]/20 text-[#4BA8FF] border-[#4BA8FF]/40',
-    warn: 'bg-[#E7B957]/15 text-[#E7B957] border-[#E7B957]/40',
-    danger: 'bg-[#E45C67]/15 text-[#E45C67] border-[#E45C67]/40'
+    good: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
+    info: 'bg-[#7C3AED]/20 text-[#C4B5FD] border-[#8B5CF6]/40',
+    warn: 'bg-amber-400/15 text-amber-300 border-amber-400/40',
+    danger: 'bg-rose-500/15 text-rose-400 border-rose-400/40'
   };
 
   return `
@@ -253,12 +253,12 @@ function renderEvaluatorTab() {
       <div class="pd-card p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="text-base font-bold text-[#E8F1FF]">Evaluador "¿Es buen juego para video?"</h2>
-            <p class="text-xs text-[#8DA4C3]">Evalúa gancho real, saturación en YouTube y riesgo de quemarte antes de grabarlo o comprarlo</p>
+            <h2 class="text-base font-bold text-[#F3F0FF]">Evaluador "¿Es buen juego para video?"</h2>
+            <p class="text-xs text-[#9892B0]">Evalúa gancho real, saturación en YouTube y riesgo de quemarte antes de grabarlo o comprarlo</p>
           </div>
-          <div class="flex bg-[#101A2B] p-1 rounded-xl border border-white/[0.08] text-xs">
-            <button type="button" onclick="PlatDex.ytSetEvalMode('library')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.evalMode === 'library' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">De mi biblioteca</button>
-            <button type="button" onclick="PlatDex.ytSetEvalMode('custom')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.evalMode === 'custom' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">Juego externo</button>
+          <div class="flex bg-[#141122] p-1 rounded-xl border border-white/[0.08] text-xs">
+            <button type="button" onclick="PlatDex.ytSetEvalMode('library')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.evalMode === 'library' ? 'bg-[#7C3AED] text-white' : 'text-[#9892B0] hover:text-white'}">De mi biblioteca</button>
+            <button type="button" onclick="PlatDex.ytSetEvalMode('custom')" class="px-3 py-1.5 rounded-lg font-bold transition ${ytUI.evalMode === 'custom' ? 'bg-[#7C3AED] text-white' : 'text-[#9892B0] hover:text-white'}">Juego externo</button>
           </div>
         </div>
 
@@ -274,7 +274,7 @@ function renderEvaluatorTab() {
               ${PLATFORMS.map((p) => `<option value="${p}" ${ytUI.evalCustomPlatform === p ? 'selected' : ''}>${p}</option>`).join('')}
             </select>
           `}
-          <button type="submit" ${isLoading ? 'disabled' : ''} class="sm:col-span-3 py-2.5 px-4 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-60 text-white text-xs font-extrabold transition">
+          <button type="submit" ${isLoading ? 'disabled' : ''} class="sm:col-span-3 py-2.5 px-4 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white disabled:opacity-60 text-white text-xs font-extrabold transition">
             ${isLoading ? 'Evaluando...' : 'Evaluar para YT'}
           </button>
         </form>
@@ -282,11 +282,11 @@ function renderEvaluatorTab() {
 
       ${isLoading ? `
         <div class="pd-card p-10 text-center space-y-2.5">
-          <div class="inline-block w-6 h-6 border-2 border-white/15 border-t-[#4BA8FF] rounded-full animate-spin"></div>
-          <p class="text-xs font-semibold text-[#E8F1FF]">Analizando interés en YouTube, duración real y riesgo de farmeo con Google Search...</p>
+          <div class="inline-block w-6 h-6 border-2 border-white/15 border-t-[#A78BFA] rounded-full animate-spin"></div>
+          <p class="text-xs font-semibold text-[#F3F0FF]">Analizando interés en YouTube, duración real y riesgo de farmeo con Google Search...</p>
         </div>
       ` : result ? `
-        <div class="pd-card p-5 sm:p-6 space-y-5 border-[#4BA8FF]/30">
+        <div class="pd-card p-5 sm:p-6 space-y-5 border-[#8B5CF6]/30">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.06] pb-4">
             <div class="flex items-center gap-3.5 min-w-0">
               ${result.gameId && getGameById(result.gameId) ? `
@@ -299,41 +299,41 @@ function renderEvaluatorTab() {
                   ${platformBadge(result.platform)}
                   <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${toneMeta[result.tone] || toneMeta.info}">${esc(result.verdict)}</span>
                 </div>
-                <h3 class="text-xl font-extrabold text-[#E8F1FF] truncate">${esc(result.title)}</h3>
-                <p class="text-xs font-mono text-[#8DA4C3]">${esc(result.estimatedHours)} · Dif. ${esc(result.difficulty)} · Formato ideal: <b class="text-[#E8F1FF]">${esc(result.bestFormat)}</b></p>
+                <h3 class="text-xl font-extrabold text-[#F3F0FF] truncate">${esc(result.title)}</h3>
+                <p class="text-xs font-mono text-[#9892B0]">${esc(result.estimatedHours)} · Dif. ${esc(result.difficulty)} · Formato ideal: <b class="text-[#F3F0FF]">${esc(result.bestFormat)}</b></p>
               </div>
             </div>
-            <div class="shrink-0 bg-[#080D18] border border-white/10 rounded-2xl px-4 py-3 text-center">
-              <p class="text-[10px] uppercase tracking-wider text-[#8DA4C3]">Nota YT</p>
-              <p class="text-2xl font-extrabold font-mono text-[#4BA8FF]">${result.score}<span class="text-xs text-[#8DA4C3]">/10</span></p>
+            <div class="shrink-0 bg-[#0C0A14] border border-white/10 rounded-2xl px-4 py-3 text-center">
+              <p class="text-[10px] uppercase tracking-wider text-[#9892B0]">Nota YT</p>
+              <p class="text-2xl font-extrabold font-mono text-[#C4B5FD]">${result.score}<span class="text-xs text-[#9892B0]">/10</span></p>
             </div>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="rounded-xl bg-[#101A2B] border border-white/[0.07] p-4 space-y-1.5">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Gancho real del video</p>
-              <p class="text-xs text-[#E8F1FF]/90 leading-relaxed">${esc(result.hook)}</p>
+            <div class="rounded-xl bg-[#141122] border border-white/[0.07] p-4 space-y-1.5">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD]">Gancho real del video</p>
+              <p class="text-xs text-[#F3F0FF]/90 leading-relaxed">${esc(result.hook)}</p>
             </div>
-            <div class="rounded-xl bg-[#101A2B] border border-white/[0.07] p-4 space-y-1.5">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-[#E7B957]">Interés y saturación en YT</p>
-              <p class="text-xs text-[#E8F1FF]/90 leading-relaxed">${esc(result.saturation)}</p>
+            <div class="rounded-xl bg-[#141122] border border-white/[0.07] p-4 space-y-1.5">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Interés y saturación en YT</p>
+              <p class="text-xs text-[#F3F0FF]/90 leading-relaxed">${esc(result.saturation)}</p>
             </div>
-            <div class="rounded-xl bg-[#101A2B] border ${result.burnoutLevel === 'Alto' ? 'border-[#E45C67]/35' : 'border-white/[0.07]'} p-4 space-y-1.5">
+            <div class="rounded-xl bg-[#141122] border ${result.burnoutLevel === 'Alto' ? 'border-rose-400/35' : 'border-white/[0.07]'} p-4 space-y-1.5">
               <div class="flex items-center justify-between">
-                <p class="text-[10px] font-bold uppercase tracking-wider ${result.burnoutLevel === 'Alto' ? 'text-[#E45C67]' : (result.burnoutLevel === 'Bajo' ? 'text-[#39C98A]' : 'text-[#E7B957]')}">Riesgo de quemarte</p>
-                <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white/10 text-[#E8F1FF]">${esc(result.burnoutLevel)}</span>
+                <p class="text-[10px] font-bold uppercase tracking-wider ${result.burnoutLevel === 'Alto' ? 'text-rose-400' : (result.burnoutLevel === 'Bajo' ? 'text-emerald-300' : 'text-amber-300')}">Riesgo de quemarte</p>
+                <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white/10 text-[#F3F0FF]">${esc(result.burnoutLevel)}</span>
               </div>
-              <p class="text-xs text-[#E8F1FF]/90 leading-relaxed">${esc(result.burnoutRisk)}</p>
+              <p class="text-xs text-[#F3F0FF]/90 leading-relaxed">${esc(result.burnoutRisk)}</p>
             </div>
           </div>
 
           ${result.titleAngles && result.titleAngles.length ? `
             <div class="space-y-2">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-[#8DA4C3]">3 ángulos de título / premisa</p>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-[#9892B0]">3 ángulos de título / premisa</p>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                 ${result.titleAngles.map((ang, i) => `
-                  <div class="rounded-xl bg-[#0B1220] border border-white/[0.07] p-3 text-xs text-[#E8F1FF] leading-snug">
-                    <span class="font-mono text-[#4BA8FF] font-bold mr-1">#${i + 1}</span>${esc(ang)}
+                  <div class="rounded-xl bg-[#100E1B] border border-white/[0.07] p-3 text-xs text-[#F3F0FF] leading-snug">
+                    <span class="font-mono text-[#C4B5FD] font-bold mr-1">#${i + 1}</span>${esc(ang)}
                   </div>
                 `).join('')}
               </div>
@@ -347,15 +347,15 @@ function renderEvaluatorTab() {
       <!-- Recent Evaluations History -->
       ${recentHistory.length ? `
         <div class="space-y-2.5">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-[#8DA4C3]">Evaluaciones recientes (${recentHistory.length})</h3>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-[#9892B0]">Evaluaciones recientes (${recentHistory.length})</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             ${recentHistory.slice(0, 6).map((item, idx) => `
-              <button type="button" onclick="PlatDex.ytOpenSavedEval(${idx})" class="pd-card hover:bg-[#1E3049] p-3.5 text-left transition flex items-center justify-between gap-3">
+              <button type="button" onclick="PlatDex.ytOpenSavedEval(${idx})" class="pd-card hover:bg-[#241E3D] p-3.5 text-left transition flex items-center justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="text-xs font-bold text-[#E8F1FF] truncate">${esc(item.title)}</p>
-                  <p class="text-[10px] font-mono text-[#8DA4C3] mt-0.5">${esc(item.platform)} · ${esc(item.verdict)}</p>
+                  <p class="text-xs font-bold text-[#F3F0FF] truncate">${esc(item.title)}</p>
+                  <p class="text-[10px] font-mono text-[#9892B0] mt-0.5">${esc(item.platform)} · ${esc(item.verdict)}</p>
                 </div>
-                <span class="font-mono text-sm font-extrabold text-[#4BA8FF] shrink-0">${item.score}/10</span>
+                <span class="font-mono text-sm font-extrabold text-[#C4B5FD] shrink-0">${item.score}/10</span>
               </button>
             `).join('')}
           </div>
@@ -445,13 +445,13 @@ function renderFormatsTab() {
   return `
     <div class="space-y-6">
       <!-- AI Creative Generator Banner -->
-      <div class="pd-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-[#E7B957]/30">
+      <div class="pd-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-amber-400/30">
         <div class="space-y-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-[#E7B957]">Formatos con premisa · Gemini AI</span>
-          <h2 class="text-base font-bold text-[#E8F1FF]">Generador de Retos y Videos Temáticos</h2>
-          <p class="text-xs text-[#8DA4C3] max-w-2xl">Combina títulos reales de tu biblioteca para crear videos con premisa gancho (contrastes, maratones, limpiezas y sagas).</p>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Formatos con premisa · Gemini AI</span>
+          <h2 class="text-base font-bold text-[#F3F0FF]">Generador de Retos y Videos Temáticos</h2>
+          <p class="text-xs text-[#9892B0] max-w-2xl">Combina títulos reales de tu biblioteca para crear videos con premisa gancho (contrastes, maratones, limpiezas y sagas).</p>
         </div>
-        <button type="button" ${isLoading ? 'disabled' : ''} onclick="PlatDex.ytGenerateFormatsAI()" class="shrink-0 px-5 py-2.5 rounded-xl bg-[#E7B957] hover:bg-[#E7B957]/90 disabled:opacity-60 text-[#080D18] text-xs font-extrabold transition">
+        <button type="button" ${isLoading ? 'disabled' : ''} onclick="PlatDex.ytGenerateFormatsAI()" class="shrink-0 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-400/90 disabled:opacity-60 text-[#0C0A14] text-xs font-extrabold transition">
           ${isLoading ? 'Creando 5 retos...' : (aiFormats ? 'Generar 5 nuevos retos (IA)' : 'Proponer 5 retos con IA')}
         </button>
       </div>
@@ -460,13 +460,13 @@ function renderFormatsTab() {
       ${isLoading ? `
         <div class="pd-card p-10 text-center space-y-2">
           <div class="inline-block w-6 h-6 border-2 border-white/15 border-t-[#E7B957] rounded-full animate-spin"></div>
-          <p class="text-xs font-semibold text-[#E8F1FF]">Combinando tu biblioteca para diseñar 5 formatos creativos de YouTube...</p>
+          <p class="text-xs font-semibold text-[#F3F0FF]">Combinando tu biblioteca para diseñar 5 formatos creativos de YouTube...</p>
         </div>
       ` : aiFormats && aiFormats.challenges && aiFormats.challenges.length ? `
         <div class="space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-[#E7B957]">Ideas personalizadas por Gemini IA</h3>
-            <span class="text-[10px] font-mono text-[#8DA4C3]">${formatShortDate(aiFormats.generatedAt)}</span>
+            <h3 class="text-sm font-bold text-amber-300">Ideas personalizadas por Gemini IA</h3>
+            <span class="text-[10px] font-mono text-[#9892B0]">${formatShortDate(aiFormats.generatedAt)}</span>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${aiFormats.challenges.map((ch) => {
@@ -487,14 +487,14 @@ function renderFormatsTab() {
       <!-- Instant Local Formats from Library -->
       <div class="space-y-3">
         <div>
-          <h3 class="text-sm font-bold text-[#E8F1FF]">Retos automáticos listos desde tu biblioteca</h3>
-          <p class="text-[11px] text-[#8DA4C3]">Calculados al instante con tus juegos actuales sin consumir IA</p>
+          <h3 class="text-sm font-bold text-[#F3F0FF]">Retos automáticos listos desde tu biblioteca</h3>
+          <p class="text-[11px] text-[#9892B0]">Calculados al instante con tus juegos actuales sin consumir IA</p>
         </div>
         ${localFormats.length ? `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${localFormats.map((fmt) => renderFormatCard(fmt)).join('')}
           </div>
-        ` : `<div class="pd-card p-8 text-center text-xs text-[#8DA4C3]">No hay suficientes juegos pendientes en este filtro para armar formatos automáticos.</div>`}
+        ` : `<div class="pd-card p-8 text-center text-xs text-[#9892B0]">No hay suficientes juegos pendientes en este filtro para armar formatos automáticos.</div>`}
       </div>
     </div>
   `;
@@ -505,22 +505,22 @@ function renderFormatCard(fmt) {
     <div class="pd-card p-5 space-y-3.5 flex flex-col justify-between">
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#0070D1]/20 text-[#4BA8FF] border border-[#4BA8FF]/30">${esc(fmt.badge || 'Reto')}</span>
-          ${fmt.hours ? `<span class="text-[11px] font-mono text-[#8DA4C3]">${esc(fmt.hours)}</span>` : ''}
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#7C3AED]/20 text-[#C4B5FD] border border-[#8B5CF6]/30">${esc(fmt.badge || 'Reto')}</span>
+          ${fmt.hours ? `<span class="text-[11px] font-mono text-[#9892B0]">${esc(fmt.hours)}</span>` : ''}
         </div>
-        <h4 class="text-sm sm:text-base font-extrabold text-[#E8F1FF] leading-snug">${esc(fmt.title)}</h4>
-        <p class="text-xs text-[#8DA4C3] leading-relaxed">${esc(fmt.premise)}</p>
-        ${fmt.whyItWorks ? `<p class="text-[11px] text-[#39C98A] bg-[#39C98A]/10 border border-[#39C98A]/25 rounded-lg px-3 py-1.5"><b>Por qué funciona:</b> ${esc(fmt.whyItWorks)}</p>` : ''}
+        <h4 class="text-sm sm:text-base font-extrabold text-[#F3F0FF] leading-snug">${esc(fmt.title)}</h4>
+        <p class="text-xs text-[#9892B0] leading-relaxed">${esc(fmt.premise)}</p>
+        ${fmt.whyItWorks ? `<p class="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/25 rounded-lg px-3 py-1.5"><b>Por qué funciona:</b> ${esc(fmt.whyItWorks)}</p>` : ''}
       </div>
 
       ${fmt.games && fmt.games.length ? `
         <div class="flex flex-wrap gap-2 pt-2 border-t border-white/[0.06]">
           ${fmt.games.map((g) => `
-            <button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/[0.08] transition max-w-full">
+            <button type="button" onclick="PlatDex.openGame('${esc(g.id)}')" class="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-[#141122] hover:bg-[#241E3D] border border-white/[0.08] transition max-w-full">
               <div class="w-8 aspect-[2/3] rounded overflow-hidden shrink-0">${renderCover(g, 'w-full h-full')}</div>
               <div class="text-left min-w-0">
-                <p class="text-[11px] font-bold text-[#E8F1FF] truncate max-w-[140px]">${esc(g.title)}</p>
-                <p class="text-[10px] font-mono text-[#8DA4C3]">${esc(g.platform)} · ${g.duration || 0}h</p>
+                <p class="text-[11px] font-bold text-[#F3F0FF] truncate max-w-[140px]">${esc(g.title)}</p>
+                <p class="text-[10px] font-mono text-[#9892B0]">${esc(g.platform)} · ${g.duration || 0}h</p>
               </div>
             </button>
           `).join('')}
@@ -547,7 +547,7 @@ function renderArenaFiltersBar() {
   return `
     <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
       ${filters.map((fl) => `
-        <button type="button" onclick="PlatDex.ytSetArenaFilter('${fl.id}')" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${ytUI.arenaFilter === fl.id ? 'bg-[#0070D1] border-[#4BA8FF] text-white' : 'bg-[#101A2B] border-white/[0.08] text-[#8DA4C3] hover:text-white'}">${fl.label}</button>
+        <button type="button" onclick="PlatDex.ytSetArenaFilter('${fl.id}')" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${ytUI.arenaFilter === fl.id ? 'bg-[#7C3AED] border-[#8B5CF6] text-white' : 'bg-[#141122] border-white/[0.08] text-[#9892B0] hover:text-white'}">${fl.label}</button>
       `).join('')}
     </div>
   `;
@@ -560,13 +560,13 @@ function renderArenaTab() {
       <!-- Arena Mode Switcher + Clean Recording Mode CTA -->
       <div class="pd-card p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex bg-[#101A2B] p-1 rounded-xl border border-white/[0.08] text-xs">
-            <button type="button" onclick="PlatDex.ytSetArenaMode('tournament')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${ytUI.arenaMode === 'tournament' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">🏆 Torneo 1v1 (8 juegos)</button>
-            <button type="button" onclick="PlatDex.ytSetArenaMode('roulette')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${ytUI.arenaMode === 'roulette' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3] hover:text-white'}">🎲 Ruleta Pro</button>
+          <div class="flex bg-[#141122] p-1 rounded-xl border border-white/[0.08] text-xs">
+            <button type="button" onclick="PlatDex.ytSetArenaMode('tournament')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${ytUI.arenaMode === 'tournament' ? 'bg-[#7C3AED] text-white' : 'text-[#9892B0] hover:text-white'}">🏆 Torneo 1v1 (8 juegos)</button>
+            <button type="button" onclick="PlatDex.ytSetArenaMode('roulette')" class="px-3.5 py-1.5 rounded-lg font-bold transition ${ytUI.arenaMode === 'roulette' ? 'bg-[#7C3AED] text-white' : 'text-[#9892B0] hover:text-white'}">🎲 Ruleta Pro</button>
           </div>
           <div class="flex items-center gap-2">
-            <span class="text-[11px] font-mono text-[#8DA4C3]">${pool.length} candidatos</span>
-            <button type="button" onclick="PlatDex.ytToggleCleanMode(true)" class="px-3.5 py-2 rounded-xl bg-[#E45C67]/15 hover:bg-[#E45C67] border border-[#E45C67]/40 text-[#E45C67] hover:text-white text-xs font-extrabold transition">
+            <span class="text-[11px] font-mono text-[#9892B0]">${pool.length} candidatos</span>
+            <button type="button" onclick="PlatDex.ytToggleCleanMode(true)" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500 border border-rose-400/40 text-rose-400 hover:text-white text-xs font-extrabold transition">
               ● Modo grabación (Pantalla limpia)
             </button>
           </div>
@@ -582,20 +582,20 @@ function renderArenaTab() {
 function renderCleanRecordingStage() {
   const pool = getArenaFilteredPool();
   return `
-    <div class="yt-clean-stage fixed inset-0 z-50 bg-[#080D18] overflow-y-auto flex flex-col">
+    <div class="yt-clean-stage fixed inset-0 z-50 bg-[#0C0A14] overflow-y-auto flex flex-col">
       <div class="ambient-bg" aria-hidden="true"></div>
       <!-- Minimal Top Control Bar -->
-      <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#080D18]/70 backdrop-blur-md" style="padding-top: calc(0.85rem + env(safe-area-inset-top));">
+      <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#0C0A14]/70 backdrop-blur-md" style="padding-top: calc(0.85rem + env(safe-area-inset-top));">
         <div class="flex items-center gap-2.5">
-          <span class="w-2.5 h-2.5 rounded-full bg-[#E45C67] animate-pulse"></span>
-          <span class="text-xs font-extrabold tracking-[0.18em] uppercase text-[#E8F1FF]">PLATDEX · MODO GRABACIÓN</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+          <span class="text-xs font-extrabold tracking-[0.18em] uppercase text-[#F3F0FF]">PLATDEX · MODO GRABACIÓN</span>
         </div>
         <div class="flex items-center gap-2">
-          <div class="flex bg-[#101A2B] p-0.5 rounded-lg border border-white/10 text-[11px]">
-            <button type="button" onclick="PlatDex.ytSetArenaMode('tournament')" class="px-2.5 py-1 rounded-md font-bold ${ytUI.arenaMode === 'tournament' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3]'}">Torneo 1v1</button>
-            <button type="button" onclick="PlatDex.ytSetArenaMode('roulette')" class="px-2.5 py-1 rounded-md font-bold ${ytUI.arenaMode === 'roulette' ? 'bg-[#0070D1] text-white' : 'text-[#8DA4C3]'}">Ruleta</button>
+          <div class="flex bg-[#141122] p-0.5 rounded-lg border border-white/10 text-[11px]">
+            <button type="button" onclick="PlatDex.ytSetArenaMode('tournament')" class="px-2.5 py-1 rounded-md font-bold ${ytUI.arenaMode === 'tournament' ? 'bg-[#7C3AED] text-white' : 'text-[#9892B0]'}">Torneo 1v1</button>
+            <button type="button" onclick="PlatDex.ytSetArenaMode('roulette')" class="px-2.5 py-1 rounded-md font-bold ${ytUI.arenaMode === 'roulette' ? 'bg-[#7C3AED] text-white' : 'text-[#9892B0]'}">Ruleta</button>
           </div>
-          <button type="button" onclick="PlatDex.ytToggleCleanMode(false)" class="px-3 py-1.5 rounded-lg bg-[#17263C] hover:bg-[#1E3049] border border-white/15 text-xs font-bold text-[#E8F1FF] transition">Salir ✕</button>
+          <button type="button" onclick="PlatDex.ytToggleCleanMode(false)" class="px-3 py-1.5 rounded-lg bg-[#1B172E] hover:bg-[#241E3D] border border-white/15 text-xs font-bold text-[#F3F0FF] transition">Salir ✕</button>
         </div>
       </div>
 
@@ -619,15 +619,15 @@ function renderTournamentBody(pool, isClean) {
     const canStart = pool.length >= 4;
     const bracketSize = pool.length >= 8 ? 8 : 4;
     return `
-      <div class="pd-card p-8 sm:p-12 text-center space-y-4 ${isClean ? 'bg-[#101A2B]/90 border-[#4BA8FF]/30' : ''}">
-        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-[#4BA8FF]">Eliminación directa 1v1</p>
-        <h2 class="text-2xl sm:text-3xl font-extrabold text-[#E8F1FF]">¿Qué juego gana el próximo video?</h2>
-        <p class="text-xs sm:text-sm text-[#8DA4C3] max-w-md mx-auto leading-relaxed">
+      <div class="pd-card p-8 sm:p-12 text-center space-y-4 ${isClean ? 'bg-[#141122]/90 border-[#8B5CF6]/30' : ''}">
+        <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-[#C4B5FD]">Eliminación directa 1v1</p>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-[#F3F0FF]">¿Qué juego gana el próximo video?</h2>
+        <p class="text-xs sm:text-sm text-[#9892B0] max-w-md mx-auto leading-relaxed">
           ${canStart
             ? `Se sortearán <b>${bracketSize} juegos</b> de tu filtro actual (${pool.length} disponibles) para enfrentarlos cara a cara hasta coronar al campeón.`
             : `Este filtro solo tiene ${pool.length} juegos. Necesitas al menos 4 para armar un torneo (cambia de filtro arriba).`}
         </p>
-        <button type="button" ${canStart ? '' : 'disabled'} onclick="PlatDex.ytStartTournament()" class="px-7 py-3.5 rounded-2xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-40 text-white text-sm font-extrabold transition shadow-xl shadow-[#0070D1]/30">
+        <button type="button" ${canStart ? '' : 'disabled'} onclick="PlatDex.ytStartTournament()" class="px-7 py-3.5 rounded-2xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white disabled:opacity-40 text-white text-sm font-extrabold transition shadow-xl shadow-[#7C3AED]/30">
           🏆 Iniciar Torneo de ${bracketSize} juegos
         </button>
       </div>
@@ -640,22 +640,22 @@ function renderTournamentBody(pool, isClean) {
     if (!champ) return '';
     const coverUrl = cleanCoverUrl(champ);
     return `
-      <div class="relative rounded-3xl overflow-hidden border border-[#E7B957]/50 bg-[#101A2B] p-6 sm:p-10 text-center space-y-5 shadow-2xl">
+      <div class="relative rounded-3xl overflow-hidden border border-amber-400/50 bg-[#141122] p-6 sm:p-10 text-center space-y-5 shadow-2xl">
         ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-25 blur-2xl scale-110" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
-        <div class="absolute inset-0 bg-gradient-to-b from-[#080D18]/70 via-[#080D18]/80 to-[#080D18]"></div>
+        <div class="absolute inset-0 bg-gradient-to-b from-[#0C0A14]/70 via-[#0C0A14]/80 to-[#0C0A14]"></div>
         <div class="relative z-10 flex flex-col items-center space-y-4">
-          <span class="px-3.5 py-1 rounded-full bg-[#E7B957]/20 border border-[#E7B957]/50 text-[#E7B957] text-xs font-extrabold uppercase tracking-[0.2em]">🏆 CAMPEÓN DEL TORNEO</span>
-          <div class="w-40 sm:w-48 aspect-[2/3] rounded-2xl overflow-hidden border-2 border-[#E7B957]/70 shadow-2xl plat-holo">
+          <span class="px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold uppercase tracking-[0.2em]">🏆 CAMPEÓN DEL TORNEO</span>
+          <div class="w-40 sm:w-48 aspect-[2/3] rounded-2xl overflow-hidden border-2 border-amber-400/70 shadow-2xl plat-holo">
             ${renderCover(champ, 'w-full h-full')}
           </div>
           <div class="space-y-1">
             <h2 class="text-2xl sm:text-3xl font-extrabold text-white">${esc(champ.title)}</h2>
-            <p class="text-xs font-mono text-[#8DA4C3]">${esc(champ.platform)} · ${champ.duration || 0}h estimadas · Dificultad ${champ.difficulty || '-'}/10${Number(champ.progress) > 0 ? ` · ${champ.progress}%` : ''}</p>
+            <p class="text-xs font-mono text-[#9892B0]">${esc(champ.platform)} · ${champ.duration || 0}h estimadas · Dificultad ${champ.difficulty || '-'}/10${Number(champ.progress) > 0 ? ` · ${champ.progress}%` : ''}</p>
           </div>
           <div class="flex flex-wrap justify-center gap-2.5 pt-2">
-            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.ytEvaluateFromLibrary('${esc(champ.id)}')" class="px-4 py-2.5 rounded-xl bg-[#E7B957] hover:bg-[#E7B957]/90 text-[#080D18] text-xs font-extrabold transition">Evaluar para YouTube</button>
-            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.quickChangeStatus('${esc(champ.id)}', 'Jugando');PlatDex.openGame('${esc(champ.id)}', 'trophies')" class="px-4 py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-extrabold transition">▶ Marcar Jugando</button>
-            <button type="button" onclick="PlatDex.ytStartTournament()" class="px-4 py-2.5 rounded-xl bg-[#17263C] hover:bg-[#1E3049] border border-white/15 text-[#E8F1FF] text-xs font-bold transition">Nuevo torneo</button>
+            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.ytEvaluateFromLibrary('${esc(champ.id)}')" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-400/90 text-[#0C0A14] text-xs font-extrabold transition">Evaluar para YouTube</button>
+            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.quickChangeStatus('${esc(champ.id)}', 'Jugando');PlatDex.openGame('${esc(champ.id)}', 'trophies')" class="px-4 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white text-white text-xs font-extrabold transition">▶ Marcar Jugando</button>
+            <button type="button" onclick="PlatDex.ytStartTournament()" class="px-4 py-2.5 rounded-xl bg-[#1B172E] hover:bg-[#241E3D] border border-white/15 text-[#F3F0FF] text-xs font-bold transition">Nuevo torneo</button>
           </div>
         </div>
       </div>
@@ -677,10 +677,10 @@ function renderTournamentBody(pool, isClean) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 px-1">
         <div class="flex items-center gap-2.5">
-          <span class="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider ${totalMatchesInRound === 1 ? 'bg-[#E7B957]/20 text-[#E7B957] border border-[#E7B957]/40' : 'bg-[#0070D1]/25 text-[#4BA8FF] border border-[#4BA8FF]/35'}">${roundLabel}</span>
-          <span class="text-xs font-mono text-[#8DA4C3]">Duelo ${t.matchIndex + 1} de ${totalMatchesInRound}</span>
+          <span class="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider ${totalMatchesInRound === 1 ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-[#7C3AED]/25 text-[#C4B5FD] border border-[#8B5CF6]/35'}">${roundLabel}</span>
+          <span class="text-xs font-mono text-[#9892B0]">Duelo ${t.matchIndex + 1} de ${totalMatchesInRound}</span>
         </div>
-        <button type="button" onclick="PlatDex.ytStartTournament()" class="text-xs font-semibold text-[#8DA4C3] hover:text-white transition">↻ Sortear otros ${t.size}</button>
+        <button type="button" onclick="PlatDex.ytStartTournament()" class="text-xs font-semibold text-[#9892B0] hover:text-white transition">↻ Sortear otros ${t.size}</button>
       </div>
 
       <!-- 1v1 Face-off Stage -->
@@ -697,15 +697,15 @@ function renderTournamentBody(pool, isClean) {
 
 function renderBattleCard(g, side) {
   const coverUrl = cleanCoverUrl(g);
-  const accentHover = side === 'A' ? 'hover:border-[#4BA8FF] hover:shadow-[#0070D1]/30' : 'hover:border-[#E45C67] hover:shadow-[#E45C67]/25';
+  const accentHover = side === 'A' ? 'hover:border-[#8B5CF6] hover:shadow-[#7C3AED]/30' : 'hover:border-rose-400 hover:shadow-[#E45C67]/25';
   const btnCls = side === 'A'
-    ? 'bg-[#0070D1] group-hover:bg-[#4BA8FF] group-hover:text-[#080D18] text-white'
-    : 'bg-[#E45C67] group-hover:bg-[#E45C67]/90 text-white';
+    ? 'bg-[#7C3AED] group-hover:bg-[#8B5CF6] group-hover:text-white text-white'
+    : 'bg-rose-500 group-hover:bg-rose-500/90 text-white';
 
   return `
-    <button type="button" onclick="PlatDex.ytPickTournamentWinner('${esc(g.id)}')" class="yt-battle-card group relative w-full rounded-2xl overflow-hidden border border-white/[0.12] bg-[#101A2B] p-5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-2xl ${accentHover}">
+    <button type="button" onclick="PlatDex.ytPickTournamentWinner('${esc(g.id)}')" class="yt-battle-card group relative w-full rounded-2xl overflow-hidden border border-white/[0.12] bg-[#141122] p-5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-2xl ${accentHover}">
       ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-20 blur-xl scale-110 pointer-events-none" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
-      <div class="absolute inset-0 bg-gradient-to-t from-[#080D18] via-[#080D18]/80 to-[#080D18]/40 pointer-events-none"></div>
+      <div class="absolute inset-0 bg-gradient-to-t from-[#0C0A14] via-[#0C0A14]/80 to-[#0C0A14]/40 pointer-events-none"></div>
       <div class="relative z-10 flex flex-col items-center text-center space-y-3.5">
         <div class="w-36 sm:w-44 aspect-[2/3] rounded-xl overflow-hidden border border-white/20 shadow-2xl">
           ${renderCover(g, 'w-full h-full group-hover:scale-105 transition duration-300')}
@@ -715,14 +715,14 @@ function renderBattleCard(g, side) {
             ${platformBadge(g.platform)}
             ${statusBadge(g.status)}
           </div>
-          <h3 class="text-base sm:text-lg font-extrabold text-[#E8F1FF] line-clamp-2 leading-tight min-h-[2.75rem] flex items-center justify-center">${esc(g.title)}</h3>
-          <div class="flex items-center justify-center gap-3 text-xs font-mono text-[#8DA4C3]">
+          <h3 class="text-base sm:text-lg font-extrabold text-[#F3F0FF] line-clamp-2 leading-tight min-h-[2.75rem] flex items-center justify-center">${esc(g.title)}</h3>
+          <div class="flex items-center justify-center gap-3 text-xs font-mono text-[#9892B0]">
             <span>⏱ ${g.duration || 0}h</span>
             <span>·</span>
             <span>Dif. ${g.difficulty || '-'}/10</span>
-            ${Number(g.progress) > 0 ? `<span>·</span><span class="text-[#4BA8FF]">${g.progress}%</span>` : ''}
+            ${Number(g.progress) > 0 ? `<span>·</span><span class="text-[#C4B5FD]">${g.progress}%</span>` : ''}
           </div>
-          ${g.alerts ? `<p class="text-[11px] text-[#E7B957] truncate">${esc(g.alerts)}</p>` : ''}
+          ${g.alerts ? `<p class="text-[11px] text-amber-300 truncate">${esc(g.alerts)}</p>` : ''}
         </div>
         <span class="w-full py-2.5 rounded-xl text-xs font-extrabold transition ${btnCls}">Elegir ganador &rarr;</span>
       </div>
@@ -736,37 +736,37 @@ function renderRouletteBody(pool, isClean) {
   const coverUrl = shownGame ? cleanCoverUrl(shownGame) : '';
 
   return `
-    <div class="relative rounded-3xl overflow-hidden border ${ytUI.rouletteWinnerId && !ytUI.rouletteSpinning ? 'border-[#39C98A]/50' : 'border-white/[0.1]'} bg-[#101A2B] p-6 sm:p-10 text-center space-y-5 shadow-2xl">
+    <div class="relative rounded-3xl overflow-hidden border ${ytUI.rouletteWinnerId && !ytUI.rouletteSpinning ? 'border-emerald-400/50' : 'border-white/[0.1]'} bg-[#141122] p-6 sm:p-10 text-center space-y-5 shadow-2xl">
       ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-25 blur-2xl scale-110 transition-all duration-300" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
-      <div class="absolute inset-0 bg-gradient-to-b from-[#080D18]/65 via-[#080D18]/80 to-[#080D18]"></div>
+      <div class="absolute inset-0 bg-gradient-to-b from-[#0C0A14]/65 via-[#0C0A14]/80 to-[#0C0A14]"></div>
 
       <div class="relative z-10 flex flex-col items-center space-y-4">
-        <span class="text-[11px] font-bold uppercase tracking-[0.2em] ${ytUI.rouletteSpinning ? 'text-[#E7B957] animate-pulse' : (ytUI.rouletteWinnerId ? 'text-[#39C98A]' : 'text-[#4BA8FF]')}">
+        <span class="text-[11px] font-bold uppercase tracking-[0.2em] ${ytUI.rouletteSpinning ? 'text-amber-300 animate-pulse' : (ytUI.rouletteWinnerId ? 'text-emerald-300' : 'text-[#C4B5FD]')}">
           ${ytUI.rouletteSpinning ? '🎲 GIRANDO RULETA...' : (ytUI.rouletteWinnerId ? '✓ JUEGO ELEGIDO PARA EL VIDEO' : '🎲 RULETA DE CONTENIDO')}
         </span>
 
         ${shownGame ? `
-          <div class="w-40 sm:w-48 aspect-[2/3] rounded-2xl overflow-hidden border-2 ${ytUI.rouletteSpinning ? 'border-[#4BA8FF] scale-95' : 'border-[#39C98A]/70 plat-holo scale-100'} shadow-2xl transition-transform duration-150">
+          <div class="w-40 sm:w-48 aspect-[2/3] rounded-2xl overflow-hidden border-2 ${ytUI.rouletteSpinning ? 'border-[#8B5CF6] scale-95' : 'border-emerald-400/70 plat-holo scale-100'} shadow-2xl transition-transform duration-150">
             ${renderCover(shownGame, 'w-full h-full')}
           </div>
           <div class="space-y-1 max-w-md">
             <h2 class="text-xl sm:text-3xl font-extrabold text-white line-clamp-2">${esc(shownGame.title)}</h2>
-            <p class="text-xs font-mono text-[#8DA4C3]">${esc(shownGame.platform)} · ${shownGame.duration || 0}h · Dif. ${shownGame.difficulty || '-'}/10${Number(shownGame.progress) > 0 ? ` · ${shownGame.progress}%` : ''}</p>
+            <p class="text-xs font-mono text-[#9892B0]">${esc(shownGame.platform)} · ${shownGame.duration || 0}h · Dif. ${shownGame.difficulty || '-'}/10${Number(shownGame.progress) > 0 ? ` · ${shownGame.progress}%` : ''}</p>
           </div>
         ` : `
-          <div class="w-40 sm:w-48 aspect-[2/3] rounded-2xl bg-[#080D18]/80 border border-dashed border-white/20 flex flex-col items-center justify-center p-4 text-center space-y-2">
+          <div class="w-40 sm:w-48 aspect-[2/3] rounded-2xl bg-[#0C0A14]/80 border border-dashed border-white/20 flex flex-col items-center justify-center p-4 text-center space-y-2">
             <span class="text-4xl">🎲</span>
-            <p class="text-xs text-[#8DA4C3]">${pool.length} juegos listos en la ruleta</p>
+            <p class="text-xs text-[#9892B0]">${pool.length} juegos listos en la ruleta</p>
           </div>
         `}
 
         <div class="flex flex-wrap justify-center gap-2.5 pt-2">
-          <button type="button" ${ytUI.rouletteSpinning || !pool.length ? 'disabled' : ''} onclick="PlatDex.ytSpinRoulette()" class="px-7 py-3 rounded-2xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] disabled:opacity-50 text-white text-sm font-extrabold transition shadow-xl shadow-[#0070D1]/30">
+          <button type="button" ${ytUI.rouletteSpinning || !pool.length ? 'disabled' : ''} onclick="PlatDex.ytSpinRoulette()" class="px-7 py-3 rounded-2xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white disabled:opacity-50 text-white text-sm font-extrabold transition shadow-xl shadow-[#7C3AED]/30">
             ${ytUI.rouletteSpinning ? 'Girando...' : (shownGame ? '🎲 Girar otra vez' : '🎲 Girar Ruleta')}
           </button>
           ${shownGame && !ytUI.rouletteSpinning ? `
-            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.ytEvaluateFromLibrary('${esc(shownGame.id)}')" class="px-4 py-3 rounded-2xl bg-[#E7B957] text-[#080D18] text-xs font-extrabold transition">Evaluar para YT</button>
-            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.openGame('${esc(shownGame.id)}', 'trophies')" class="px-4 py-3 rounded-2xl bg-[#17263C] hover:bg-[#1E3049] border border-white/15 text-[#E8F1FF] text-xs font-bold transition">Abrir ficha</button>
+            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.ytEvaluateFromLibrary('${esc(shownGame.id)}')" class="px-4 py-3 rounded-2xl bg-amber-400 text-[#0C0A14] text-xs font-extrabold transition">Evaluar para YT</button>
+            <button type="button" onclick="PlatDex.ytToggleCleanMode(false);PlatDex.openGame('${esc(shownGame.id)}', 'trophies')" class="px-4 py-3 rounded-2xl bg-[#1B172E] hover:bg-[#241E3D] border border-white/15 text-[#F3F0FF] text-xs font-bold transition">Abrir ficha</button>
           ` : ''}
         </div>
       </div>

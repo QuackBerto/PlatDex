@@ -337,14 +337,14 @@ window.PlatDex = {
     if (!term) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     const hits = state.games.filter((g) => String(g.title).toLowerCase().includes(term)).slice(0, 8);
     if (!hits.length) {
-      box.innerHTML = '<p class="p-3 text-xs text-[#8DA4C3]">Sin resultados.</p>';
+      box.innerHTML = '<p class="p-3 text-xs text-[#9892B0]">Sin resultados.</p>';
     } else {
       box.innerHTML = hits.map((g) => `
-        <button type="button" onclick="PlatDex.openGame('${esc(g.id)}');document.getElementById('global-search-results').classList.add('hidden');" class="w-full px-3.5 py-2.5 hover:bg-[#17263C] flex items-center gap-3 text-left transition border-b border-white/[0.05] last:border-0">
+        <button type="button" onclick="PlatDex.openGame('${esc(g.id)}');document.getElementById('global-search-results').classList.add('hidden');" class="w-full px-3.5 py-2.5 hover:bg-[#1B172E] flex items-center gap-3 text-left transition border-b border-white/[0.05] last:border-0">
           <div class="w-8 aspect-[2/3] rounded overflow-hidden shrink-0">${renderCover(g, 'w-full h-full')}</div>
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-bold text-[#E8F1FF] truncate">${esc(g.title)}</p>
-            <p class="text-[10px] font-mono text-[#8DA4C3]">${esc(g.platform)} · ${esc(g.status)} · ${g.progress || 0}%</p>
+            <p class="text-xs font-bold text-[#F3F0FF] truncate">${esc(g.title)}</p>
+            <p class="text-[10px] font-mono text-[#9892B0]">${esc(g.platform)} · ${esc(g.status)} · ${g.progress || 0}%</p>
           </div>
         </button>
       `).join('');
@@ -361,6 +361,16 @@ window.PlatDex = {
   toggleLibraryFiltersPanel() {
     libraryUI.filtersExpanded = !libraryUI.filtersExpanded;
     renderCurrentView();
+  },
+  toggleLibrarySearchBar() {
+    libraryUI.searchExpanded = !libraryUI.searchExpanded;
+    renderCurrentView();
+    if (libraryUI.searchExpanded) {
+      requestAnimationFrame(() => {
+        const inp = document.getElementById('library-search-input');
+        if (inp) inp.focus();
+      });
+    }
   },
   toggleQuickLibFilter(key, val) {
     state.libraryFilters[key] = state.libraryFilters[key] === val ? 'all' : val;
@@ -393,7 +403,7 @@ window.PlatDex = {
   },
 
   // Game Detail actions (opens directly on Trophies tab by default for fast platinum hunting)
-  openGame(id, tab = 'trophies') {
+  openGame(id, tab = 'summary') {
     state.activeGameId = String(id);
     state.activeGameTab = tab;
     trophyUIState.aiStrategyHtml = '';
@@ -599,31 +609,31 @@ window.PlatDex = {
       <div class="space-y-4">
         <div class="flex justify-between items-center">
           <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-[#39C98A]">Finalizar sesión</p>
-            <h3 class="text-base font-bold text-[#E8F1FF]">${esc(s.gameTitle)}</h3>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Finalizar sesión</p>
+            <h3 class="text-base font-bold text-[#F3F0FF]">${esc(s.gameTitle)}</h3>
           </div>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3] hover:text-white">✕</button>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0] hover:text-white">✕</button>
         </div>
-        <div class="rounded-xl bg-[#0B1220] border border-white/[0.08] px-4 py-3 flex items-center justify-between">
-          <span class="text-xs text-[#8DA4C3]">Tiempo cronometrado</span>
-          <span class="font-mono text-lg font-extrabold text-[#4BA8FF]">${clockText}</span>
+        <div class="rounded-xl bg-[#100E1B] border border-white/[0.08] px-4 py-3 flex items-center justify-between">
+          <span class="text-xs text-[#9892B0]">Tiempo cronometrado</span>
+          <span class="font-mono text-lg font-extrabold text-[#C4B5FD]">${clockText}</span>
         </div>
         <form onsubmit="PlatDex.submitFinishedSession(event)" class="space-y-3">
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Horas a registrar</label>
+              <label class="text-[11px] text-[#9892B0] block mb-1">Horas a registrar</label>
               <input type="number" step="0.1" min="0.1" id="fs-hours" value="${hrs}" required class="pd-input w-full font-mono">
             </div>
             <div>
-              <label class="text-[11px] text-[#8DA4C3] block mb-1">Trofeos / hitos ganados</label>
+              <label class="text-[11px] text-[#9892B0] block mb-1">Trofeos / hitos ganados</label>
               <input type="number" min="0" id="fs-trophies" value="0" class="pd-input w-full font-mono">
             </div>
           </div>
           <div>
-            <label class="text-[11px] text-[#8DA4C3] block mb-1">Resumen de tu avance</label>
+            <label class="text-[11px] text-[#9892B0] block mb-1">Resumen de tu avance</label>
             <textarea id="fs-summary" rows="3" required placeholder="Ej. Vencí al jefe de zona, junté 6 coleccionables y dejé guardado antes del punto de no retorno..." class="pd-input w-full"></textarea>
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#39C98A] hover:bg-[#39C98A]/90 text-[#080D18] text-xs font-extrabold transition">Guardar en Gaming Journal</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-500/90 text-[#0C0A14] text-xs font-extrabold transition">Guardar en Gaming Journal</button>
         </form>
       </div>
     `);
@@ -819,8 +829,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#E8F1FF]">${isSw ? 'Nuevo logro personalizado (Nintendo)' : 'Agregar trofeo manual'}</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3] hover:text-white">✕</button>
+          <h3 class="text-base font-bold text-[#F3F0FF]">${isSw ? 'Nuevo logro personalizado (Nintendo)' : 'Agregar trofeo manual'}</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0] hover:text-white">✕</button>
         </div>
         <form onsubmit="PlatDex.submitManualTrophy(event, '${esc(gameId)}')" class="space-y-3">
           <input type="text" id="mt-name" required placeholder="Nombre del trofeo o reto" class="pd-input w-full">
@@ -836,12 +846,12 @@ window.PlatDex = {
             </select>
             <input type="text" id="mt-dlc" placeholder="Nombre DLC (dejar vacío si base)" class="pd-input">
           </div>
-          <div class="flex flex-wrap gap-4 text-xs text-[#8DA4C3]">
-            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-missable" class="accent-[#E7B957]"> Perdible</label>
-            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-online" class="accent-[#E45C67]"> Online</label>
-            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-hidden" class="accent-[#4BA8FF]"> Oculto</label>
+          <div class="flex flex-wrap gap-4 text-xs text-[#9892B0]">
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-missable" class="accent-amber-400"> Perdible</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-online" class="accent-rose-400"> Online</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-hidden" class="accent-[#8B5CF6]"> Oculto</label>
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Guardar</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Guardar</button>
         </form>
       </div>
     `);
@@ -896,9 +906,9 @@ window.PlatDex = {
       const qw = (res.quickWins || []).map((q) => `<li>${esc(q)}</li>`).join('');
       const ho = (res.hardOnes || []).map((h) => `<li>${esc(h)}</li>`).join('');
       trophyUIState.aiStrategyHtml = `
-        <p class="font-semibold text-[#E8F1FF]">${esc(res.verdict || '')}</p>
-        ${qw ? `<p class="text-[#39C98A] font-bold pt-1">Rápidos primero:</p><ul class="list-disc pl-4 text-[#8DA4C3]">${qw}</ul>` : ''}
-        ${ho ? `<p class="text-[#E7B957] font-bold pt-1">Los más exigentes:</p><ul class="list-disc pl-4 text-[#8DA4C3]">${ho}</ul>` : ''}
+        <p class="font-semibold text-[#F3F0FF]">${esc(res.verdict || '')}</p>
+        ${qw ? `<p class="text-emerald-300 font-bold pt-1">Rápidos primero:</p><ul class="list-disc pl-4 text-[#9892B0]">${qw}</ul>` : ''}
+        ${ho ? `<p class="text-amber-300 font-bold pt-1">Los más exigentes:</p><ul class="list-disc pl-4 text-[#9892B0]">${ho}</ul>` : ''}
       `;
       renderCurrentView();
     } catch (err) {
@@ -994,31 +1004,31 @@ window.PlatDex = {
       <div class="space-y-4">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-[#4BA8FF]">Ajustar contador</p>
-            <h3 class="text-base font-bold text-[#E8F1FF] leading-snug">${esc(it.text)}</h3>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD]">Ajustar contador</p>
+            <h3 class="text-base font-bold text-[#F3F0FF] leading-snug">${esc(it.text)}</h3>
           </div>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3] hover:text-white">✕</button>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0] hover:text-white">✕</button>
         </div>
 
         <form onsubmit="PlatDex.saveCounterSheet(event, '${esc(gameId)}', '${esc(itemId)}')" class="space-y-4">
           <div class="flex items-center justify-center gap-3 py-2">
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-1, ${target})" class="w-12 h-12 rounded-2xl bg-[#17263C] hover:bg-[#1E3049] border border-white/10 text-xl font-bold text-[#E8F1FF]">&minus;</button>
-            <div class="flex items-baseline gap-1.5 bg-[#080D18] border border-[#4BA8FF]/35 rounded-2xl px-4 py-2">
-              <input type="number" inputmode="numeric" id="cs-val" min="0" max="${target}" value="${cur}" class="w-20 bg-transparent text-center font-mono text-2xl font-extrabold text-[#4BA8FF] focus:outline-none">
-              <span class="font-mono text-sm text-[#8DA4C3]">/ ${target}</span>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-1, ${target})" class="w-12 h-12 rounded-2xl bg-[#1B172E] hover:bg-[#241E3D] border border-white/10 text-xl font-bold text-[#F3F0FF]">&minus;</button>
+            <div class="flex items-baseline gap-1.5 bg-[#0C0A14] border border-[#8B5CF6]/35 rounded-2xl px-4 py-2">
+              <input type="number" inputmode="numeric" id="cs-val" min="0" max="${target}" value="${cur}" class="w-20 bg-transparent text-center font-mono text-2xl font-extrabold text-[#C4B5FD] focus:outline-none">
+              <span class="font-mono text-sm text-[#9892B0]">/ ${target}</span>
             </div>
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(1, ${target})" class="w-12 h-12 rounded-2xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-xl font-bold text-white">+</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(1, ${target})" class="w-12 h-12 rounded-2xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white text-xl font-bold text-white">+</button>
           </div>
 
           <div class="grid grid-cols-5 gap-1.5 text-xs font-mono font-bold">
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-5, ${target})" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#8DA4C3] hover:text-white">-5</button>
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(5, ${target})" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF]">+5</button>
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(10, ${target})" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#1E3049] text-[#E8F1FF]">+10</button>
-            <button type="button" onclick="PlatDex.setCounterSheetVal(0)" class="py-2 rounded-xl bg-[#17263C] hover:bg-[#E45C67]/20 text-[#E45C67]">0</button>
-            <button type="button" onclick="PlatDex.setCounterSheetVal(${target})" class="py-2 rounded-xl bg-[#39C98A]/15 hover:bg-[#39C98A] text-[#39C98A] hover:text-[#080D18]">Max</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-5, ${target})" class="py-2 rounded-xl bg-[#1B172E] hover:bg-[#241E3D] text-[#9892B0] hover:text-white">-5</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(5, ${target})" class="py-2 rounded-xl bg-[#1B172E] hover:bg-[#241E3D] text-[#F3F0FF]">+5</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(10, ${target})" class="py-2 rounded-xl bg-[#1B172E] hover:bg-[#241E3D] text-[#F3F0FF]">+10</button>
+            <button type="button" onclick="PlatDex.setCounterSheetVal(0)" class="py-2 rounded-xl bg-[#1B172E] hover:bg-rose-500/20 text-rose-400">0</button>
+            <button type="button" onclick="PlatDex.setCounterSheetVal(${target})" class="py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-white">Max</button>
           </div>
 
-          <button type="submit" class="w-full py-3 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-extrabold transition">Guardar avance</button>
+          <button type="submit" class="w-full py-3 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white text-white text-xs font-extrabold transition">Guardar avance</button>
         </form>
       </div>
     `);
@@ -1227,13 +1237,21 @@ window.PlatDex = {
 
   // Backlog & Goals
   setBacklogTab(t) { backlogUI.tab = t; renderCurrentView(); },
+  toggleBacklogCalc() { backlogUI.showCalc = !backlogUI.showCalc; renderCurrentView(); },
+  cycleBacklogPriority(gameId) {
+    const order = ['normal', 'alta', 'ahora'];
+    const cur = getGameMeta(gameId).backlogPriority || 'normal';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    setGameMeta(gameId, { backlogPriority: next });
+    renderCurrentView();
+  },
   setWeeklyHours(v) { state.profile.weeklyHours = Math.max(1, Number(v) || 10); saveState(); renderCurrentView(); },
   openAddGoalModal() {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#E8F1FF]">Nuevo objetivo personal</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3]">✕</button>
+          <h3 class="text-base font-bold text-[#F3F0FF]">Nuevo objetivo personal</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
         </div>
         <form onsubmit="PlatDex.submitGoal(event)" class="space-y-3">
           <input type="text" id="gl-title" required placeholder="Ej. Conseguir 5 platinos este mes" class="pd-input w-full">
@@ -1242,7 +1260,7 @@ window.PlatDex = {
             <input type="text" id="gl-unit" placeholder="Unidad (platinos, juegos...)" class="pd-input">
           </div>
           <input type="text" id="gl-cat" placeholder="Categoría (Mensual, Anual, Saga...)" class="pd-input w-full">
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Crear objetivo</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Crear objetivo</button>
         </form>
       </div>
     `);
@@ -1291,8 +1309,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#E8F1FF]">Añadir a Wishlist</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3]">✕</button>
+          <h3 class="text-base font-bold text-[#F3F0FF]">Añadir a Wishlist</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
         </div>
         <form onsubmit="PlatDex.submitWishlist(event)" class="space-y-3">
           <input type="text" id="wl-title" required placeholder="Nombre del videojuego" class="pd-input w-full">
@@ -1305,7 +1323,7 @@ window.PlatDex = {
             <input type="number" id="wl-tgt" placeholder="Precio deseado ($)" class="pd-input">
           </div>
           <input type="text" id="wl-rel" placeholder="Fecha lanzamiento (opcional)" class="pd-input w-full">
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Guardar en Wishlist</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Guardar en Wishlist</button>
         </form>
       </div>
     `);
@@ -1346,8 +1364,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#E8F1FF]">Registrar juego físico</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3]">✕</button>
+          <h3 class="text-base font-bold text-[#F3F0FF]">Registrar juego físico</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
         </div>
         <form onsubmit="PlatDex.submitPhysical(event)" class="space-y-3">
           <input type="text" id="ph-title" required placeholder="Título del juego" class="pd-input w-full">
@@ -1363,11 +1381,11 @@ window.PlatDex = {
             <input type="text" id="ph-cond" value="Excelente" placeholder="Estado del disco/cartucho" class="pd-input">
             <input type="text" id="ph-store" placeholder="Tienda (Liverpool, Amazon...)" class="pd-input">
           </div>
-          <div class="flex gap-4 text-xs text-[#8DA4C3]">
-            <label class="flex items-center gap-1.5"><input type="checkbox" id="ph-box" checked class="accent-[#39C98A]"> Con caja</label>
-            <label class="flex items-center gap-1.5"><input type="checkbox" id="ph-man" class="accent-[#39C98A]"> Con manual</label>
+          <div class="flex gap-4 text-xs text-[#9892B0]">
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="ph-box" checked class="accent-emerald-400"> Con caja</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="ph-man" class="accent-emerald-400"> Con manual</label>
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Registrar</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Registrar</button>
         </form>
       </div>
     `);
@@ -1443,8 +1461,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#E8F1FF]">Nueva colección o saga</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3]">✕</button>
+          <h3 class="text-base font-bold text-[#F3F0FF]">Nueva colección o saga</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
         </div>
         <form onsubmit="PlatDex.submitCollection(event)" class="space-y-3">
           <input type="text" id="col-name" required placeholder="Ej. Saga Soulsborne, Terror favorito..." class="pd-input w-full">
@@ -1452,7 +1470,7 @@ window.PlatDex = {
             <option value="Saga / Franquicia">Saga / Franquicia</option>
             <option value="Colección personalizada">Colección personalizada</option>
           </select>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Crear</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Crear</button>
         </form>
       </div>
     `);
@@ -1472,14 +1490,14 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#E8F1FF]">Añadir juego a colección</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3]">✕</button>
+          <h3 class="text-base font-bold text-[#F3F0FF]">Añadir juego a colección</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
         </div>
         <form onsubmit="PlatDex.addGameToCollection(event, '${esc(colId)}')" class="space-y-3">
           <select id="col-game-sel" required class="pd-input w-full">
             ${gamesSorted.map((g) => `<option value="${esc(g.id)}">${esc(g.title)} (${esc(g.platform)})</option>`).join('')}
           </select>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0070D1] text-white text-xs font-bold">Añadir</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Añadir</button>
         </form>
       </div>
     `);
@@ -1720,13 +1738,13 @@ window.PlatDex = {
     try {
       const res = await callApi('buscarPorAntojoIA', [q, toolsUI.aiEco]);
       const matches = (res && res.matches) || [];
-      box.innerHTML = (res.summary ? `<p class="text-xs font-semibold text-[#4BA8FF]">${esc(res.summary)}</p>` : '') +
+      box.innerHTML = (res.summary ? `<p class="text-xs font-semibold text-[#C4B5FD]">${esc(res.summary)}</p>` : '') +
         `<div class="grid grid-cols-1 md:grid-cols-3 gap-3">${matches.map((m) => {
           const g = getGameById(m.id);
           if (!g) return '';
-          return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/10 flex items-center gap-3 cursor-pointer transition">
+          return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#141122] hover:bg-[#241E3D] border border-white/10 flex items-center gap-3 cursor-pointer transition">
             <div class="w-11 aspect-[2/3] rounded overflow-hidden shrink-0">${renderCover(g, 'w-full h-full')}</div>
-            <div class="min-w-0"><p class="text-xs font-bold text-[#E8F1FF] truncate">${esc(g.title)}</p><p class="text-[11px] text-[#8DA4C3] mt-0.5 line-clamp-2">${esc(m.reason)}</p></div>
+            <div class="min-w-0"><p class="text-xs font-bold text-[#F3F0FF] truncate">${esc(g.title)}</p><p class="text-[11px] text-[#9892B0] mt-0.5 line-clamp-2">${esc(m.reason)}</p></div>
           </div>`;
         }).join('')}</div>`;
       box.classList.remove('hidden');
@@ -1742,9 +1760,9 @@ window.PlatDex = {
     if (btn) { btn.disabled = true; btn.innerText = 'Evaluando...'; }
     try {
       const res = await callApi('evaluarCompraImpulsivaIA', [title, price]);
-      box.innerHTML = `<div class="p-4 rounded-xl bg-[#101A2B] border border-[#E7B957]/35 space-y-2 text-xs">
-        <p class="text-sm font-extrabold text-[#E7B957] uppercase">${esc(res.verdict || 'Veredicto')}</p>
-        <p class="text-[#E8F1FF] leading-relaxed">${esc(res.summary || '')}</p>
+      box.innerHTML = `<div class="p-4 rounded-xl bg-[#141122] border border-amber-400/35 space-y-2 text-xs">
+        <p class="text-sm font-extrabold text-amber-300 uppercase">${esc(res.verdict || 'Veredicto')}</p>
+        <p class="text-[#F3F0FF] leading-relaxed">${esc(res.summary || '')}</p>
       </div>`;
       box.classList.remove('hidden');
     } catch (err) { notify(err.message, 'error'); }
@@ -1759,9 +1777,9 @@ window.PlatDex = {
       box.innerHTML = (picks || []).map((p) => {
         const g = getGameById(p.id);
         if (!g) return '';
-        return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#101A2B] hover:bg-[#1E3049] border border-white/10 flex items-center gap-3 cursor-pointer transition">
+        return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#141122] hover:bg-[#241E3D] border border-white/10 flex items-center gap-3 cursor-pointer transition">
           <div class="w-11 aspect-[2/3] rounded overflow-hidden shrink-0">${renderCover(g, 'w-full h-full')}</div>
-          <div class="min-w-0"><span class="text-[10px] font-bold text-[#4BA8FF] uppercase">${esc(p.tag)}</span><p class="text-xs font-bold text-[#E8F1FF] truncate">${esc(g.title)}</p><p class="text-[11px] text-[#8DA4C3] line-clamp-2">${esc(p.reason)}</p></div>
+          <div class="min-w-0"><span class="text-[10px] font-bold text-[#C4B5FD] uppercase">${esc(p.tag)}</span><p class="text-xs font-bold text-[#F3F0FF] truncate">${esc(g.title)}</p><p class="text-[11px] text-[#9892B0] line-clamp-2">${esc(p.reason)}</p></div>
         </div>`;
       }).join('');
       box.classList.remove('hidden');
@@ -1899,8 +1917,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#E8F1FF]">Agregar videojuego</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#8DA4C3]">✕</button>
+          <h3 class="text-base font-bold text-[#F3F0FF]">Agregar videojuego</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
         </div>
         <form onsubmit="PlatDex.submitNewGame(event)" class="space-y-3.5">
           <input type="text" id="ng-title" required placeholder="Nombre del juego..." class="pd-input w-full">
@@ -1908,11 +1926,11 @@ window.PlatDex = {
             <select id="ng-platform" class="pd-input">${PLATFORMS.map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
             <select id="ng-status" class="pd-input">${STATUSES.map((s) => `<option value="${s}">${s}</option>`).join('')}</select>
           </div>
-          <label class="flex items-center gap-2 p-3 rounded-xl bg-[#0070D1]/15 border border-[#4BA8FF]/30 text-xs text-[#E8F1FF] cursor-pointer">
-            <input type="checkbox" id="ng-ai" checked class="accent-[#0070D1] w-4 h-4">
+          <label class="flex items-center gap-2 p-3 rounded-xl bg-[#7C3AED]/15 border border-[#8B5CF6]/30 text-xs text-[#F3F0FF] cursor-pointer">
+            <input type="checkbox" id="ng-ai" checked class="accent-[#7C3AED] w-4 h-4">
             <span>Autollenar horas, dificultad, alertas y carátula con Gemini AI</span>
           </label>
-          <button type="submit" id="ng-submit" class="w-full py-2.5 rounded-xl bg-[#0070D1] hover:bg-[#4BA8FF] hover:text-[#080D18] text-white text-xs font-bold transition">Guardar juego</button>
+          <button type="submit" id="ng-submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white text-white text-xs font-bold transition">Guardar juego</button>
         </form>
       </div>
     `);
@@ -2001,7 +2019,7 @@ async function init() {
     if (hasLocal) {
       notify('Modo sin conexión: mostrando datos locales guardados');
     } else {
-      loader.innerHTML = `<div class="pd-card p-6 max-w-md mx-auto text-center space-y-2 border-[#E45C67]/40"><p class="text-sm font-bold text-[#E45C67]">Error de conexión</p><p class="text-xs text-[#8DA4C3]">${esc(err.message)}</p></div>`;
+      loader.innerHTML = `<div class="pd-card p-6 max-w-md mx-auto text-center space-y-2 border-rose-400/40"><p class="text-sm font-bold text-rose-400">Error de conexión</p><p class="text-xs text-[#9892B0]">${esc(err.message)}</p></div>`;
     }
   }
 }
