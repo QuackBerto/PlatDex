@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PLATDEX v4.0 — DESIGN SYSTEM (Dark Cinematic Gaming UI)
+   PLATDEX v4.1 — DESIGN SYSTEM (Dark Cinematic Gaming UI)
    ========================================================================== */
 :root {
   /* Core Surfaces */
@@ -419,4 +419,114 @@ input[type=range]::-webkit-slider-thumb {
     scroll-behavior: auto !important;
   }
   .plat-holo::after { display: none; }
+}
+
+
+/* ==================== v4.1 CUSTOM BACKGROUNDS & GLASS MODE ==================== */
+.ambient-media {
+  position: fixed;
+  inset: -48px;
+  z-index: -2;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transform: scale(1.06);
+  transition: background-image 0.55s ease, opacity 0.35s ease, filter 0.35s ease;
+}
+
+.ambient-bg {
+  transition: background 0.45s ease, opacity 0.35s ease;
+}
+
+.ambient-bg[data-preset="obsidian"] {
+  background:
+    radial-gradient(ellipse 68% 42% at 58% -8%, rgba(124, 58, 237, 0.18), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 8% 100%, rgba(56, 189, 248, 0.08), transparent 68%),
+    linear-gradient(180deg, #070911 0%, #090C17 100%);
+}
+
+.ambient-bg[data-preset="ps5"] {
+  background:
+    radial-gradient(ellipse 75% 48% at 62% -10%, rgba(0, 112, 209, 0.34), transparent 72%),
+    radial-gradient(ellipse 50% 40% at 12% 95%, rgba(56, 189, 248, 0.16), transparent 68%),
+    linear-gradient(180deg, #040916 0%, #071226 100%);
+}
+
+.ambient-bg[data-preset="switch"] {
+  background:
+    radial-gradient(ellipse 70% 45% at 60% -10%, rgba(244, 63, 94, 0.24), transparent 72%),
+    radial-gradient(ellipse 45% 35% at 12% 95%, rgba(225, 29, 72, 0.12), transparent 68%),
+    linear-gradient(180deg, #0D070C 0%, #140912 100%);
+}
+
+.ambient-bg[data-preset="gold"] {
+  background:
+    radial-gradient(ellipse 70% 45% at 55% -8%, rgba(234, 179, 8, 0.22), transparent 70%),
+    radial-gradient(ellipse 50% 38% at 15% 95%, rgba(124, 58, 237, 0.14), transparent 68%),
+    linear-gradient(180deg, #0A090F 0%, #12101A 100%);
+}
+
+@keyframes auroraShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.ambient-bg[data-preset="aurora"] {
+  background:
+    radial-gradient(ellipse 65% 50% at 20% 10%, rgba(124, 58, 237, 0.26), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 85% 20%, rgba(56, 189, 248, 0.20), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 50% 95%, rgba(16, 185, 129, 0.12), transparent 65%),
+    linear-gradient(125deg, #070914 0%, #110E28 50%, #081224 100%);
+  background-size: 160% 160%;
+  animation: auroraShift 20s ease-in-out infinite;
+}
+
+.ambient-bg[data-preset="cybergrid"] {
+  background-color: #070912;
+  background-image:
+    radial-gradient(ellipse 70% 42% at 55% 0%, rgba(139, 92, 246, 0.24), transparent 70%),
+    linear-gradient(rgba(167, 139, 250, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(167, 139, 250, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+.ambient-bg[data-preset="oled"] {
+  background: #000000;
+}
+
+.ambient-bg[data-preset="dynamic"],
+.ambient-bg[data-preset="custom"] {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(124, 58, 237, 0.12), transparent 70%),
+    linear-gradient(180deg, rgba(7, 9, 17, 0.62) 0%, rgba(7, 9, 17, 0.84) 100%);
+}
+
+/* True Black OLED Mode */
+body.oled-mode,
+html:has(body.oled-mode) {
+  background-color: #000000 !important;
+}
+body.oled-mode .sidebar { background: #040407 !important; }
+body.oled-mode #app-top-header { background: rgba(0, 0, 0, 0.85) !important; }
+
+/* Glassmorphism Mode (lets wallpaper & dynamic cover breathe cleanly) */
+body.glass-mode .pd-card {
+  background: linear-gradient(180deg, rgba(17, 21, 36, 0.72) 0%, rgba(11, 14, 25, 0.78) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: rgba(255, 255, 255, 0.11);
+}
+body.glass-mode .pd-card-elevated {
+  background: linear-gradient(180deg, rgba(24, 30, 52, 0.76) 0%, rgba(15, 19, 34, 0.82) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+body.glass-mode .sidebar {
+  background: rgba(11, 14, 25, 0.82) !important;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+body.glass-mode #app-top-header {
+  background: rgba(7, 9, 17, 0.72) !important;
 }

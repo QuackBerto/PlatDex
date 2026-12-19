@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PlatDex">
   <meta name="theme-color" content="#070911">
-  <link rel="manifest" href="manifest.json?v=4.0.1">
+  <link rel="manifest" href="manifest.json?v=4.1">
   <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="icon" type="image/png" href="icon-512.png">
   <title>PlatDex — Compañero de Completismo</title>
@@ -17,30 +17,33 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <link rel="stylesheet" href="css/styles.css?v=4.0.1">
+  <link rel="stylesheet" href="css/styles.css?v=4.1">
   <script type="importmap">
   {
     "imports": {
-      "./js/config.js": "./js/config.js?v=4.0.1",
-      "./js/api.js": "./js/api.js?v=4.0.1",
-      "./js/store.js": "./js/store.js?v=4.0.1",
-      "./js/ui.js": "./js/ui.js?v=4.0.1",
-      "./js/dashboard.js": "./js/dashboard.js?v=4.0.1",
-      "./js/library.js": "./js/library.js?v=4.0.1",
-      "./js/gameDetail.js": "./js/gameDetail.js?v=4.0.1",
-      "./js/trophies.js": "./js/trophies.js?v=4.0.1",
-      "./js/backlog.js": "./js/backlog.js?v=4.0.1",
-      "./js/collections.js": "./js/collections.js?v=4.0.1",
-      "./js/stats.js": "./js/stats.js?v=4.0.1",
-      "./js/tools.js": "./js/tools.js?v=4.0.1",
-      "./js/youtube.js": "./js/youtube.js?v=4.0.1",
-      "./js/app.js": "./js/app.js?v=4.0.1"
+      "./js/config.js": "./js/config.js?v=4.1",
+      "./js/api.js": "./js/api.js?v=4.1",
+      "./js/store.js": "./js/store.js?v=4.1",
+      "./js/ui.js": "./js/ui.js?v=4.1",
+      "./js/dashboard.js": "./js/dashboard.js?v=4.1",
+      "./js/library.js": "./js/library.js?v=4.1",
+      "./js/gameDetail.js": "./js/gameDetail.js?v=4.1",
+      "./js/trophies.js": "./js/trophies.js?v=4.1",
+      "./js/backlog.js": "./js/backlog.js?v=4.1",
+      "./js/collections.js": "./js/collections.js?v=4.1",
+      "./js/stats.js": "./js/stats.js?v=4.1",
+      "./js/tools.js": "./js/tools.js?v=4.1",
+      "./js/youtube.js": "./js/youtube.js?v=4.1",
+      "./js/audio.js": "./js/audio.js?v=4.1",
+      "./js/personalization.js": "./js/personalization.js?v=4.1",
+      "./js/app.js": "./js/app.js?v=4.1"
     }
   }
   </script>
 </head>
 <body class="bg-[#070911] text-[#F8FAFC] antialiased selection:bg-[#7C3AED]/40 selection:text-white">
-  <div class="ambient-bg" aria-hidden="true"></div>
+  <div id="ambient-media" class="ambient-media hidden" aria-hidden="true"></div>
+  <div id="ambient-bg" class="ambient-bg" data-preset="obsidian" aria-hidden="true"></div>
 
   <div id="sidebar-backdrop" onclick="PlatDex.toggleMobileSidebar(false)" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
@@ -57,7 +60,7 @@
           <div class="sidebar-label min-w-0">
             <div class="flex items-center gap-1.5">
               <span class="font-display font-extrabold text-[19px] tracking-tight text-white">PlatDex</span>
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-violet-500/20 text-violet-200 border border-violet-400/30">v4.0.1</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-violet-500/20 text-violet-200 border border-violet-400/30">v4.1</span>
               <span id="bg-sync-dot" class="hidden w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" title="Sincronizando con Google Drive"></span>
             </div>
             <p class="text-[10px] font-medium text-slate-500 leading-none mt-0.5">Completionist OS</p>
@@ -114,6 +117,9 @@
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="btn-sound-toggle" onclick="PlatDex.toggleSoundQuick()" class="pd-icon-btn" title="Sonidos de interfaz" aria-label="Activar o silenciar sonidos">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
             <button type="button" id="btn-wakelock" onclick="PlatDex.toggleWakeLock()" class="pd-icon-btn" title="Mantener pantalla encendida (Modo Compañero)" aria-label="Mantener pantalla encendida">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
             </button>
@@ -149,7 +155,7 @@
             <div class="skeleton h-52 rounded-[20px]"></div>
             <div class="skeleton h-52 rounded-[20px]"></div>
           </div>
-          <p id="loader-status" class="text-center text-xs text-slate-500 font-medium">Cargando PlatDex v4.0.1...</p>
+          <p id="loader-status" class="text-center text-xs text-slate-500 font-medium">Cargando PlatDex v4.1...</p>
         </div>
 
         <div id="view-root" class="hidden animate-fade"></div>
@@ -174,12 +180,12 @@
           refreshed = true;
           window.location.reload();
         });
-        navigator.serviceWorker.register('./sw.js?v=4.0.1').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=4.1').then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });
     }
   </script>
-  <script type="module" src="./js/app.js?v=4.0.1"></script>
+  <script type="module" src="./js/app.js?v=4.1"></script>
 </body>
 </html>

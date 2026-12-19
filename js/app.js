@@ -23,6 +23,8 @@ import { renderWishlist, renderPhysical, renderJournal, renderCollections } from
 import { renderStats, mountStatsCharts, destroyCharts, rankingsUI, renderRankings, renderWrapped } from './stats.js';
 import { toolsUI, renderAiCopilot, renderPlanner, renderSettings } from './tools.js';
 import { ytUI, renderYouTubeHub, getArenaFilteredPool } from './youtube.js';
+import { playSfx, unlockAudio } from './audio.js';
+import { applyVisualPreferences, renderPersonalizationStudio, updateSoundHeaderButton } from './personalization.js';
 
 let coversRunning = false;
 let sessionTickerId = null;
@@ -99,11 +101,12 @@ function renderCurrentView() {
     case 'youtube': html = renderYouTubeHub(); break;
     case 'ai': html = renderAiCopilot(); break;
     case 'planner': html = renderPlanner(); break;
-    case 'settings': html = renderSettings(); break;
+    case 'settings': html = `<div class="space-y-6">${renderSettings()}${renderPersonalizationStudio()}</div>`; break;
     default: html = renderDashboard();
   }
 
   root.innerHTML = html;
+  applyVisualPreferences();
   ensureSessionTicker();
   if (state.currentView === 'stats') {
     requestAnimationFrame(() => mountStatsCharts());
@@ -229,6 +232,130 @@ function updateWakeLockUi(active) {
 
 // Public Controller attached to window.PlatDex
 window.PlatDex = {
+  // Personalization: Backgrounds & Audio Engine (v4.1)
+  setPref(key, val) {
+    if (!state.preferences) state.preferences = {};
+    state.preferences[key] = val;
+    if (key === 'bgMode' && val === 'custom' && !state.preferences.bgCustomUrl && !state.preferences.bgCustomDataUrl) {
+      // keep ready for URL or upload
+    }
+    applyVisualPreferences();
+    saveState();
+    playSfx('tap');
+    if (state.currentView === 'settings') renderCurrentView();
+  },
+  previewBgSlider(key, val) {
+    if (!state.preferences) state.preferences = {};
+    state.preferences[key] = Number(val);
+    applyVisualPreferences();
+  },
+  applyCustomBgUrl() {
+    const inp = document.getElementById('pref-bg-url');
+    const url = (inp && inp.value || '').trim();
+    if (!url || !/^https?:\/\//i.test(url)) {
+      playSfx('error');
+      return notify('Pega una URL válida que empiece con https://', 'error');
+    }
+    if (!state.preferences) state.preferences = {};
+    state.preferences.bgCustomUrl = url;
+    state.preferences.bgCustomDataUrl = '';
+    state.preferences.bgMode = 'custom';
+    applyVisualPreferences();
+    saveState();
+    playSfx('save');
+    renderCurrentView();
+    notify('Fondo personalizado aplicado y sincronizado', 'success');
+  },
+  uploadCustomBgFile(e) {
+    const file = e.target && e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      playSfx('error');
+      return notify('Selecciona una imagen válida (JPG, PNG o WebP)', 'error');
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxW = 1280;
+          const scale = img.width > maxW ? (maxW / img.width) : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          if (!state.preferences) state.preferences = {};
+          state.preferences.bgCustomDataUrl = dataUrl;
+          state.preferences.bgCustomUrl = '';
+          state.preferences.bgMode = 'custom';
+          applyVisualPreferences();
+          saveState();
+          playSfx('save');
+          renderCurrentView();
+          notify('Imagen guardada como fondo (sincronizada con Drive)', 'success');
+        } catch (err) {
+          playSfx('error');
+          notify('No se pudo procesar la imagen', 'error');
+        }
+      };
+      img.onerror = () => notify('No se pudo leer la imagen seleccionada', 'error');
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  },
+  clearCustomBg() {
+    if (!state.preferences) state.preferences = {};
+    state.preferences.bgCustomUrl = '';
+    state.preferences.bgCustomDataUrl = '';
+    if (state.preferences.bgMode === 'custom') state.preferences.bgMode = 'obsidian';
+    applyVisualPreferences();
+    saveState();
+    playSfx('tap');
+    renderCurrentView();
+    notify('Fondo personalizado eliminado');
+  },
+  toggleSoundQuick() {
+    unlockAudio();
+    if (!state.preferences) state.preferences = {};
+    const currentlyOn = state.preferences.soundEnabled !== false && state.preferences.soundStyle !== 'off';
+    if (currentlyOn) {
+      state.preferences.soundEnabled = false;
+    } else {
+      state.preferences.soundEnabled = true;
+      if (!state.preferences.soundStyle || state.preferences.soundStyle === 'off') {
+        state.preferences.soundStyle = 'console';
+      }
+      playSfx('nav', { force: true });
+    }
+    updateSoundHeaderButton();
+    saveState();
+    if (state.currentView === 'settings') renderCurrentView();
+    notify(state.preferences.soundEnabled ? 'Sonidos activados' : 'Sonidos silenciados');
+  },
+  setSoundStyle(styleId) {
+    unlockAudio();
+    if (!state.preferences) state.preferences = {};
+    state.preferences.soundStyle = styleId;
+    state.preferences.soundEnabled = styleId !== 'off';
+    updateSoundHeaderButton();
+    saveState();
+    if (styleId !== 'off') playSfx('trophy', { force: true, style: styleId });
+    if (state.currentView === 'settings') renderCurrentView();
+  },
+  setSoundVolume(vol) {
+    unlockAudio();
+    if (!state.preferences) state.preferences = {};
+    state.preferences.soundVolume = Math.max(5, Math.min(100, Number(vol) || 55));
+    saveState();
+    playSfx('tap', { force: true });
+  },
+  testSfx(name) {
+    unlockAudio();
+    playSfx(name, { force: true });
+  },
+
   async toggleWakeLock() {
     if (!('wakeLock' in navigator)) {
       return notify('Tu navegador no soporta mantener pantalla encendida', 'info');
@@ -261,6 +388,7 @@ window.PlatDex = {
   },
 
   navigate(view) {
+    if (state.currentView !== view) playSfx('nav');
     state.currentView = view;
     this.toggleMobileSidebar(false);
     renderCurrentView();
@@ -438,6 +566,7 @@ window.PlatDex = {
     this.navigate('game-detail');
   },
   setGameTab(tab) {
+    playSfx('tap');
     state.activeGameTab = tab;
     renderCurrentView();
   },
@@ -854,6 +983,7 @@ window.PlatDex = {
     updateTrophyItemDom(gameId, trophyId);
     updatedChkIds.forEach((cid) => updateChecklistItemDom(gameId, cid));
 
+    playSfx(t.earned ? 'trophy' : 'tap');
     if (t.earned) {
       notify(`Completado: ${t.name}`, 'success', {
         onUndo: () => {
@@ -1005,6 +1135,7 @@ window.PlatDex = {
     it.done = nextDone;
     it.targetCount = target;
     it.currentCount = nextDone ? target : 0;
+    playSfx(nextDone ? 'trophy' : 'tap');
     const syncedTrophy = syncLinkedTrophyFromChecklist(gameId, it);
     saveState();
 
@@ -1027,6 +1158,7 @@ window.PlatDex = {
     it.targetCount = target;
     it.currentCount = next;
     it.done = next >= target;
+    playSfx(it.done ? 'trophy' : 'tap', { pitch: delta > 0 ? 1.08 : 0.92 });
     const syncedTrophy = syncLinkedTrophyFromChecklist(gameId, it);
     saveState();
 
@@ -1286,6 +1418,7 @@ window.PlatDex = {
     const order = ['normal', 'alta', 'ahora', 'baja'];
     const cur = getGameMeta(gameId).backlogPriority || 'normal';
     const next = order[(order.indexOf(cur) + 1) % order.length];
+    playSfx('tap');
     setGameMeta(gameId, { backlogPriority: next });
     renderCurrentView();
   },
@@ -1304,6 +1437,7 @@ window.PlatDex = {
       : pool;
     const pick = candidates[Math.floor(Math.random() * candidates.length)];
     backlogUI.pickedGameId = String(pick.id);
+    playSfx('win');
     renderCurrentView();
   },
   setWeeklyHours(v) { state.profile.weeklyHours = Math.max(1, Number(v) || 10); saveState(); renderCurrentView(); },
@@ -1784,6 +1918,7 @@ window.PlatDex = {
   ytPickTournamentWinner(gameId) {
     const t = ytUI.tournament;
     if (!t || t.winnerId) return;
+    playSfx('tap');
     t.nextRound.push(String(gameId));
     if (t.matchIndex + 1 < t.pairs.length) {
       t.matchIndex++;
@@ -1815,6 +1950,7 @@ window.PlatDex = {
     const step = () => {
       const pick = pool[Math.floor(Math.random() * pool.length)];
       ytUI.roulettePreviewId = String(pick.id);
+      playSfx('tick', { pitch: 1.25 - (tick / totalTicks) * 0.4 });
       tick++;
       if (tick >= totalTicks) {
         ytUI.rouletteSpinning = false;
@@ -2103,6 +2239,7 @@ document.addEventListener('keydown', (e) => {
 async function init() {
   renderSidebar();
   const hasLocal = await loadState();
+  applyVisualPreferences();
   const loader = document.getElementById('initial-loader');
   const root = document.getElementById('view-root');
   const syncDot = document.getElementById('bg-sync-dot');

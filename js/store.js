@@ -28,6 +28,18 @@ export const state = {
     avatar: '',
     weeklyHours: 10
   },
+  preferences: {
+    bgMode: 'obsidian',
+    trophyBgMode: 'inherit',
+    bgCustomUrl: '',
+    bgCustomDataUrl: '',
+    bgOpacity: 34,
+    bgBlur: 16,
+    glassMode: false,
+    soundEnabled: true,
+    soundStyle: 'console',
+    soundVolume: 55
+  },
   gameMeta: {},
   trophiesByGame: {},
   trophyMetaByGame: {},
@@ -142,6 +154,7 @@ export function getCloudSyncPayload() {
     version: 6,
     cloudUpdatedAt: state.cloudMeta.updatedAt || Date.now(),
     profile: state.profile,
+    preferences: state.preferences,
     gameMeta: state.gameMeta,
     trophiesByGame: state.trophiesByGame,
     trophyMetaByGame: state.trophyMetaByGame,
@@ -181,6 +194,7 @@ function hasRichLocalData() {
 function applyCloudPayload(data) {
   if (!data || typeof data !== 'object') return false;
   if (data.profile) state.profile = { ...state.profile, ...data.profile };
+  if (data.preferences) state.preferences = { ...state.preferences, ...data.preferences };
   if (data.gameMeta) state.gameMeta = data.gameMeta;
   if (data.trophiesByGame) state.trophiesByGame = data.trophiesByGame;
   if (data.trophyMetaByGame) state.trophyMetaByGame = data.trophyMetaByGame;
@@ -216,6 +230,7 @@ function getPersistablePayload() {
     curatorPS: state.curatorPS,
     curatorSW: state.curatorSW,
     profile: state.profile,
+    preferences: state.preferences,
     gameMeta: state.gameMeta,
     trophiesByGame: state.trophiesByGame,
     trophyMetaByGame: state.trophyMetaByGame,
@@ -383,6 +398,7 @@ export async function loadState() {
     if (payload.curatorPS) state.curatorPS = payload.curatorPS;
     if (payload.curatorSW) state.curatorSW = payload.curatorSW;
     if (payload.profile) state.profile = { ...state.profile, ...payload.profile };
+    if (payload.preferences) state.preferences = { ...state.preferences, ...payload.preferences };
     if (payload.gameMeta) state.gameMeta = payload.gameMeta;
     if (payload.trophiesByGame) state.trophiesByGame = payload.trophiesByGame;
     if (payload.trophyMetaByGame) state.trophyMetaByGame = payload.trophyMetaByGame;
