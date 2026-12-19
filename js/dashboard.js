@@ -1,19 +1,20 @@
 import {
-  state, getPlayerStats, getRealDate, isNintendo, getGameMeta,
+  state, getPlayerStats, getRealDate, isNintendo, isNoPlatPs, getGameMeta,
   getSessionElapsedMs, formatDurationClock
 } from './store.js';
 import {
-  esc, renderCover, posterCard, platformBadge, trophySvg, circularProgressSvg,
-  formatRelativeTime, cleanCoverUrl, navIcon
+  esc, icon, renderCover, posterCard, platformBadge, statusBadge, priorityBadge,
+  trophySvg, circularProgressSvg, formatRelativeTime, cleanCoverUrl
 } from './ui.js';
 import { computeTrophyStats } from './trophies.js';
 
 export const dashboardUI = {
   featuredId: null,
-  conquestTab: 'PS'
+  conquestTab: 'PS',
+  nextPickOffset: 0
 };
 
-function getRecentEarnedTrophies(limit = 3) {
+function getRecentEarnedTrophies(limit = 4) {
   const all = [];
   Object.keys(state.trophiesByGame || {}).forEach((gid) => {
     const g = state.games.find((x) => String(x.id) === String(gid));
@@ -43,30 +44,36 @@ export function renderDashboard() {
   if (!featured) featured = playing[0] || started[0] || state.games[0] || null;
   const activeSession = state.activeSession;
 
-  const pendingPool = state.games.filter((g) => g.status === 'Pendiente' || g.status === 'En pausa');
-  const prioRank = { ahora: 0, alta: 1, normal: 2 };
-  const nextBacklog = pendingPool.slice().sort((a, b) => {
-    const pa = prioRank[getGameMeta(a.id).backlogPriority || 'normal'] ?? 2;
-    const pb = prioRank[getGameMeta(b.id).backlogPriority || 'normal'] ?? 2;
-    if (pa !== pb) return pa - pb;
-    return (Number(b.progress) || 0) - (Number(a.progress) || 0);
-  })[0] || null;
+  const prioRank = { ahora: 0, alta: 1, normal: 2, baja: 3 };
+  const pendingRanked = state.games
+    .filter((g) => g.status === 'Pendiente' || g.status === 'En pausa')
+    .sort((a, b) => {
+      const pa = prioRank[getGameMeta(a.id).backlogPriority || 'normal'] ?? 2;
+      const pb = prioRank[getGameMeta(b.id).backlogPriority || 'normal'] ?? 2;
+      if (pa !== pb) return pa - pb;
+      return (Number(b.progress) || 0) - (Number(a.progress) || 0);
+    });
+  const nextPick = pendingRanked.length
+    ? pendingRanked[dashboardUI.nextPickOffset % pendingRanked.length]
+    : null;
 
-  const recentTrophies = getRecentEarnedTrophies(3);
-  const recentActivity = state.activity.slice(0, 3);
+  const recentTrophies = getRecentEarnedTrophies(4);
+  const recentActivity = state.activity.slice(0, 4);
   const compPct = Math.round(parseFloat(stats.completionRate) || 0);
 
   const byDateDesc = (a, b) => (getRealDate(b)?.getTime() || 0) - (getRealDate(a)?.getTime() || 0);
-  const latestPlats = state.games
-    .filter((g) => !isNintendo(g) && g.status === 'Platinado')
-    .sort(byDateDesc)
-    .slice(0, 5);
+  const psPlats = state.games.filter((g) => !isNintendo(g) && !isNoPlatPs(g) && g.status === 'Platinado').sort(byDateDesc);
+  const sw100 = state.games.filter((g) => isNintendo(g) && g.status === '100% Completado').sort(byDateDesc);
+  const psNoPlat100 = state.games.filter((g) => isNoPlatPs(g) && g.status === '100% Completado').sort(byDateDesc);
+
+  const tab = dashboardUI.conquestTab === 'Switch' ? 'Switch' : (dashboardUI.conquestTab === 'PS_NOPLAT' ? 'PS_NOPLAT' : 'PS');
+  const shelfList = (tab === 'Switch' ? sw100 : (tab === 'PS_NOPLAT' ? psNoPlat100 : psPlats)).slice(0, 5);
 
   return `
-    <div class="space-y-5">
+    <div class="space-y-6">
       ${activeSession ? `
         <div class="pd-card-elevated px-4 py-3 border-emerald-400/35 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex items-center gap-3 min-w-0">
             <span class="w-2.5 h-2.5 rounded-full shrink-0 ${activeSession.running ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}"></span>
             <div class="min-w-0">
               <p class="text-[10px] font-bold uppercase tracking-wider ${activeSession.running ? 'text-emerald-300' : 'text-amber-300'}">${activeSession.running ? 'Sesión en curso' : 'Sesión en pausa'}</p>
@@ -74,231 +81,310 @@ export function renderDashboard() {
             </div>
           </div>
           <div class="flex items-center gap-2.5">
-            <span data-session-clock class="font-mono text-sm font-extrabold text-[#C4B5FD] bg-[#0A0812] px-3 py-1 rounded-lg border border-white/10">${formatDurationClock(getSessionElapsedMs(activeSession))}</span>
-            <button type="button" onclick="PlatDex.openGame('${esc(activeSession.gameId)}', 'trophies')" class="px-3 py-1.5 rounded-lg bg-[#7C3AED] hover:bg-[#8B5CF6] text-white text-xs font-bold transition">Volver al juego</button>
+            <span data-session-clock class="font-mono text-sm font-bold text-violet-200 bg-[#070911] px-3 py-1 rounded-lg border border-white/10">${formatDurationClock(getSessionElapsedMs(activeSession))}</span>
+            <button type="button" onclick="PlatDex.openGame('${esc(activeSession.gameId)}', 'trophies')" class="pd-btn pd-btn-primary !py-1.5 !px-3">Volver al juego</button>
           </div>
         </div>
       ` : ''}
 
-      <!-- HERO: Continuar jugando (Clean Left Backdrop + Crisp Poster Art on Right) -->
-      ${featured ? renderContinuePlayingHero(featured, playing) : `
-        <div class="pd-card p-10 text-center space-y-2">
-          <p class="text-sm font-bold text-white">Tu biblioteca está vacía</p>
-          <p class="text-xs text-[#A49EC0]">Usa <b>+</b> o <b>Sync PSN</b> arriba para empezar.</p>
+      ${featured ? renderHeroSpotlight(featured, playing) : `
+        <div class="pd-card p-10 text-center space-y-3">
+          <div class="w-12 h-12 rounded-2xl bg-violet-500/15 border border-violet-400/30 text-violet-300 flex items-center justify-center mx-auto">${icon('gamepad', 'w-6 h-6')}</div>
+          <h2 class="font-display text-lg font-bold text-white">Inicia tu biblioteca</h2>
+          <p class="text-xs text-slate-400 max-w-sm mx-auto">Agrega tu primer videojuego o sincroniza tu cuenta de PlayStation Network para ver tu progreso aquí.</p>
+          <div class="flex justify-center gap-2 pt-1">
+            <button type="button" onclick="PlatDex.openAddGameModal()" class="pd-btn pd-btn-primary">${icon('plus', 'w-4 h-4')}Agregar juego</button>
+            <button type="button" onclick="PlatDex.triggerPsnSync()" class="pd-btn pd-btn-secondary">${icon('refresh', 'w-4 h-4')}Sync PSN</button>
+          </div>
         </div>
       `}
 
-      <!-- 5 METRIC CARDS ROW -->
-      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <button type="button" onclick="PlatDex.openTrophyRoomEco('PS')" class="pd-card hover:bg-[#1D1833] p-4 flex items-center gap-3.5 text-left transition">
-          <div class="w-10 h-10 rounded-xl bg-[#7C3AED]/20 border border-[#A78BFA]/25 flex items-center justify-center text-[#C4B5FD] shrink-0">
-            ${navIcon('trophy')}
-          </div>
-          <div class="min-w-0">
-            <p class="text-2xl font-extrabold font-mono text-white leading-none">${stats.plats}</p>
-            <p class="text-[11px] text-[#A49EC0] mt-1 truncate">Platinos PS</p>
-          </div>
-        </button>
-
-        <button type="button" onclick="PlatDex.navigate('library')" class="hidden lg:flex pd-card hover:bg-[#1D1833] p-4 items-center gap-3.5 text-left transition">
-          <div class="w-10 h-10 rounded-xl bg-[#7C3AED]/20 border border-[#A78BFA]/25 flex items-center justify-center text-[#C4B5FD] shrink-0">
-            ${navIcon('grid')}
-          </div>
-          <div class="min-w-0">
-            <p class="text-2xl font-extrabold font-mono text-white leading-none">${stats.total}</p>
-            <p class="text-[11px] text-[#A49EC0] mt-1 truncate">Juegos</p>
-          </div>
-        </button>
-
-        <button type="button" onclick="PlatDex.navigate('backlog')" class="pd-card hover:bg-[#1D1833] p-4 flex items-center gap-3.5 text-left transition">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-emerald-400 shrink-0">
-            ${navIcon('layers')}
-          </div>
-          <div class="min-w-0">
-            <p class="text-2xl font-extrabold font-mono text-white leading-none">${stats.pending}</p>
-            <p class="text-[11px] text-[#A49EC0] mt-1 truncate">En backlog</p>
-          </div>
-        </button>
-
-        <button type="button" onclick="PlatDex.openLibraryWithStatus('Completado')" class="hidden lg:flex pd-card hover:bg-[#1D1833] p-4 items-center gap-3.5 text-left transition">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-emerald-400 shrink-0">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          </div>
-          <div class="min-w-0">
-            <p class="text-2xl font-extrabold font-mono text-white leading-none">${stats.completed}</p>
-            <p class="text-[11px] text-[#A49EC0] mt-1 truncate">Completados</p>
-          </div>
-        </button>
-
-        <button type="button" onclick="PlatDex.navigate('stats')" class="hidden lg:flex pd-card hover:bg-[#1D1833] px-4 py-3 items-center gap-3.5 text-left transition">
-          ${circularProgressSvg(compPct, 52, 5, `${compPct}%`, '', '#8B5CF6')}
-          <div class="min-w-0">
-            <p class="text-xs font-bold text-white leading-tight">Colección</p>
-            <p class="text-[11px] text-[#A49EC0] mt-0.5">Completada</p>
-          </div>
-        </button>
-      </div>
-
-      <!-- 3-COLUMN LOWER GRID -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div class="pd-card p-5 flex flex-col justify-between space-y-4">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">Siguiente en tu backlog</h2>
-            <button type="button" onclick="PlatDex.navigate('backlog')" class="text-[11px] font-semibold text-[#C4B5FD] hover:underline">Ver todo</button>
-          </div>
-
-          ${nextBacklog ? `
-            <div class="flex items-start gap-4">
-              <div onclick="PlatDex.openGame('${esc(nextBacklog.id)}')" class="w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden shrink-0 border border-white/10 shadow-xl cursor-pointer">
-                ${renderCover(nextBacklog, 'w-full h-full')}
-              </div>
-              <div class="min-w-0 flex-1 space-y-2 py-0.5">
-                <h3 onclick="PlatDex.openGame('${esc(nextBacklog.id)}')" class="text-base font-extrabold text-white leading-snug line-clamp-2 cursor-pointer hover:text-[#C4B5FD] transition">${esc(nextBacklog.title)}</h3>
-                <div>${platformBadge(nextBacklog.platform)}</div>
-                <div class="space-y-0.5 text-xs text-[#A49EC0] font-mono">
-                  <p>Dificultad: <span class="text-white font-semibold">${nextBacklog.difficulty || '-'}/10</span></p>
-                  <p>≈ <span class="text-white font-semibold">${nextBacklog.duration || 0} h</span></p>
-                </div>
-                <button type="button" onclick="PlatDex.quickChangeStatus('${esc(nextBacklog.id)}', 'Jugando')" class="w-full py-2 px-3 rounded-xl bg-[#7C3AED]/20 hover:bg-[#7C3AED] border border-[#A78BFA]/45 text-[#E9D5FF] hover:text-white text-xs font-bold transition">
-                  + Para jugar
-                </button>
-              </div>
+      <div class="space-y-2.5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <button type="button" onclick="PlatDex.openTrophyRoomEco('PS')" class="pd-card pd-card-interactive p-4 sm:p-5 text-left flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Platinos PS</p>
+              <p class="font-display text-3xl font-extrabold text-white mt-1 font-mono leading-none">${stats.plats}</p>
+              <p class="text-[11px] text-yellow-400/90 mt-1.5 font-medium">PlayStation 4 / 5</p>
             </div>
-          ` : `<p class="text-xs text-[#A49EC0] py-6 text-center">No tienes juegos pendientes en tu backlog.</p>`}
+            <div class="w-11 h-11 rounded-2xl bg-yellow-500/12 border border-yellow-400/30 text-yellow-400 flex items-center justify-center shrink-0">
+              ${icon('trophy', 'w-5 h-5')}
+            </div>
+          </button>
+
+          <button type="button" onclick="PlatDex.openTrophyRoomEco('Switch')" class="pd-card pd-card-interactive p-4 sm:p-5 text-left flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">100% Switch</p>
+              <p class="font-display text-3xl font-extrabold text-white mt-1 font-mono leading-none">${stats.nintendo100}</p>
+              <p class="text-[11px] text-rose-400/90 mt-1.5 font-medium">Nintendo independiente</p>
+            </div>
+            <div class="w-11 h-11 rounded-2xl bg-rose-500/12 border border-rose-400/30 text-rose-400 flex items-center justify-center shrink-0">
+              ${icon('award', 'w-5 h-5')}
+            </div>
+          </button>
+
+          <button type="button" onclick="PlatDex.navigate('backlog')" class="pd-card pd-card-interactive p-4 sm:p-5 text-left flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">En Backlog</p>
+              <p class="font-display text-3xl font-extrabold text-white mt-1 font-mono leading-none">${stats.pending}</p>
+              <p class="text-[11px] text-violet-300/90 mt-1.5 font-medium">De ${stats.total} registrados</p>
+            </div>
+            <div class="w-11 h-11 rounded-2xl bg-violet-500/12 border border-violet-400/30 text-violet-300 flex items-center justify-center shrink-0">
+              ${icon('layers', 'w-5 h-5')}
+            </div>
+          </button>
+
+          <button type="button" onclick="PlatDex.navigate('stats')" class="pd-card pd-card-interactive p-4 sm:p-5 text-left flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Completados</p>
+              <p class="font-display text-3xl font-extrabold text-white mt-1 font-mono leading-none">${stats.completed}</p>
+              <p class="text-[11px] text-emerald-400/90 mt-1.5 font-medium">${stats.hoursPlayed.toLocaleString()}h estimadas</p>
+            </div>
+            ${circularProgressSvg(compPct, 56, 5, `${compPct}%`, '', '#10B981')}
+          </button>
         </div>
 
-        <div class="pd-card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono">
+            <span>Biblioteca: <b class="text-slate-200">${stats.total}</b></span>
+            <span>Jugando: <b class="text-violet-300">${stats.playing}</b></span>
+            <span>100% PS Sin Platino: <button type="button" onclick="PlatDex.openTrophyRoomEco('PS_NOPLAT')" class="text-emerald-300 font-bold hover:underline">${stats.psNoPlat100 || 0}</button></span>
+          </div>
+          <button type="button" onclick="PlatDex.navigate('profile')" class="inline-flex items-center gap-1 text-violet-300 hover:text-violet-200 font-semibold transition">
+            <span>Abrir Centro de Trofeos</span>${icon('arrowRight', 'w-3.5 h-3.5')}
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="pd-card p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-violet-400">${icon('target', 'w-4 h-4')}</span>
+              <h2 class="font-display text-sm font-bold text-white">Próximo objetivo</h2>
+            </div>
+            ${pendingRanked.length > 1 ? `
+              <button type="button" onclick="PlatDex.cycleDashboardNextPick()" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-white transition" title="Ver otra sugerencia del backlog">
+                ${icon('shuffle', 'w-3.5 h-3.5')}<span>Otro</span>
+              </button>
+            ` : ''}
+          </div>
+
+          ${nextPick ? `
+            <div class="flex items-start gap-4">
+              <div onclick="PlatDex.openGame('${esc(nextPick.id)}')" class="w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden shrink-0 border border-white/10 shadow-xl cursor-pointer group">
+                ${renderCover(nextPick, 'w-full h-full group-hover:scale-105 transition duration-500')}
+              </div>
+              <div class="min-w-0 flex-1 space-y-2.5">
+                <h3 onclick="PlatDex.openGame('${esc(nextPick.id)}')" class="font-display text-base font-bold text-white leading-snug line-clamp-2 cursor-pointer hover:text-violet-300 transition">${esc(nextPick.title)}</h3>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${platformBadge(nextPick.platform)}
+                  ${priorityBadge(getGameMeta(nextPick.id).backlogPriority || 'normal')}
+                </div>
+                <div class="flex items-center gap-3 text-xs text-slate-400 font-mono">
+                  <span class="inline-flex items-center gap-1">${icon('clock', 'w-3.5 h-3.5 text-slate-500')}${nextPick.duration || 0}h</span>
+                  <span class="inline-flex items-center gap-1">${icon('flame', 'w-3.5 h-3.5 text-slate-500')}${nextPick.difficulty || '-'}/10</span>
+                </div>
+                <div class="flex items-center gap-2 pt-0.5">
+                  <button type="button" onclick="PlatDex.quickChangeStatus('${esc(nextPick.id)}', 'Jugando')" class="pd-btn pd-btn-primary !py-2 !px-3 flex-1">
+                    ${icon('play', 'w-3.5 h-3.5')}<span>Comenzar</span>
+                  </button>
+                  <button type="button" onclick="PlatDex.openGame('${esc(nextPick.id)}')" class="pd-btn pd-btn-secondary !py-2 !px-2.5" title="Ver ficha">
+                    ${icon('arrowRight', 'w-3.5 h-3.5')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ` : `
+            <div class="py-8 text-center space-y-2">
+              <p class="text-xs text-slate-400">Sin juegos pendientes en tu backlog.</p>
+              <button type="button" onclick="PlatDex.navigate('backlog')" class="pd-btn pd-btn-secondary !py-1.5">Ir al Backlog</button>
+            </div>
+          `}
+        </div>
+
+        <div class="pd-card p-5 space-y-3.5">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">Últimos trofeos</h2>
-            <button type="button" onclick="PlatDex.navigate('profile')" class="text-[11px] font-semibold text-[#C4B5FD] hover:underline">Mi Perfil &rarr;</button>
+            <div class="flex items-center gap-2">
+              <span class="text-yellow-400">${icon('trophy', 'w-4 h-4')}</span>
+              <h2 class="font-display text-sm font-bold text-white">Últimos trofeos</h2>
+            </div>
+            <button type="button" onclick="PlatDex.navigate('profile')" class="text-[11px] font-semibold text-violet-300 hover:text-violet-200">Ver salón</button>
           </div>
 
           ${recentTrophies.length ? `
-            <div class="space-y-2.5">
+            <div class="space-y-2">
               ${recentTrophies.map(({ trophy, game }) => `
-                <button type="button" onclick="PlatDex.openGame('${esc(game.id)}', 'trophies')" class="w-full p-2.5 rounded-xl bg-[#100D1D] hover:bg-[#1D1833] border border-white/[0.06] flex items-center gap-3 text-left transition">
+                <button type="button" onclick="PlatDex.openGame('${esc(game.id)}', 'trophies')" class="w-full p-2.5 rounded-xl bg-[#0B0E19] hover:bg-[#161C30] border border-white/[0.05] flex items-center gap-3 text-left transition">
                   ${trophy.icon
-                    ? `<img src="${esc(trophy.icon)}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-[#0A0812]">`
-                    : `<div class="w-10 h-10 rounded-lg bg-[#19152B] flex items-center justify-center shrink-0">${trophySvg(trophy.type, 'w-5 h-5')}</div>`}
+                    ? `<img src="${esc(trophy.icon)}" referrerpolicy="no-referrer" class="w-9 h-9 rounded-lg object-cover shrink-0 bg-[#070911]">`
+                    : `<div class="w-9 h-9 rounded-lg bg-[#161C30] flex items-center justify-center shrink-0">${trophySvg(trophy.type, 'w-4 h-4')}</div>`}
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs font-bold text-white truncate">${esc(trophy.name)}</p>
-                    <p class="text-[11px] text-[#A49EC0] truncate">${esc(game.title)}</p>
+                    <p class="text-xs font-semibold text-white truncate">${esc(trophy.name)}</p>
+                    <p class="text-[11px] text-slate-400 truncate">${esc(game.title)}</p>
                   </div>
                   <div class="flex items-center gap-2 shrink-0">
-                    ${trophy.earnedDate ? `<span class="text-[10px] font-mono text-[#A49EC0] hidden sm:inline">${formatRelativeTime(trophy.earnedDate)}</span>` : ''}
+                    ${trophy.earnedDate ? `<span class="text-[10px] font-mono text-slate-500 hidden sm:inline">${formatRelativeTime(trophy.earnedDate)}</span>` : ''}
                     ${trophySvg(trophy.type, 'w-4 h-4')}
                   </div>
                 </button>
               `).join('')}
             </div>
           ` : `
-            <div class="py-5 text-center space-y-2">
-              <p class="text-xs text-[#A49EC0]">Sincroniza los trofeos de tu juego activo para ver tus desbloqueos recientes aquí.</p>
-              ${featured ? `<button type="button" onclick="PlatDex.openGame('${esc(featured.id)}', 'trophies')" class="px-3.5 py-1.5 rounded-lg bg-[#7C3AED]/20 border border-[#A78BFA]/40 text-xs font-bold text-[#E9D5FF]">Abrir trofeos</button>` : ''}
+            <div class="py-7 text-center space-y-2.5">
+              <p class="text-xs text-slate-400 leading-relaxed">Sincroniza los trofeos de tu juego activo para ver tus desbloqueos recientes aquí.</p>
+              ${featured ? `<button type="button" onclick="PlatDex.openGame('${esc(featured.id)}', 'trophies')" class="pd-btn pd-btn-secondary !py-1.5">Abrir trofeos</button>` : ''}
             </div>
           `}
         </div>
 
-        <div class="pd-card p-5 space-y-4">
+        <div class="pd-card p-5 space-y-3.5">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">Actividad reciente</h2>
-            <button type="button" onclick="PlatDex.navigate('youtube')" class="text-[11px] font-semibold text-[#C4B5FD] hover:underline">Radar YT</button>
+            <div class="flex items-center gap-2">
+              <span class="text-sky-400">${icon('clock', 'w-4 h-4')}</span>
+              <h2 class="font-display text-sm font-bold text-white">Actividad reciente</h2>
+            </div>
+            <button type="button" onclick="PlatDex.navigate('youtube')" class="text-[11px] font-semibold text-violet-300 hover:text-violet-200">YouTube</button>
           </div>
 
           ${recentActivity.length ? `
-            <div class="space-y-3">
+            <div class="space-y-2">
               ${recentActivity.map((act) => `
-                <div ${act.gameId ? `onclick="PlatDex.openGame('${esc(act.gameId)}')"` : ''} class="flex items-start gap-3 p-2 rounded-xl ${act.gameId ? 'hover:bg-white/[0.04] cursor-pointer' : ''} transition">
-                  <div class="w-8 h-8 rounded-lg bg-[#100D1D] border border-white/[0.07] flex items-center justify-center shrink-0 text-[#C4B5FD]">
-                    ${act.type === 'plat' ? trophySvg('platinum', 'w-4 h-4') : navIcon(act.type === 'add' ? 'grid' : 'sparkles')}
+                <div ${act.gameId ? `onclick="PlatDex.openGame('${esc(act.gameId)}')"` : ''} class="flex items-start gap-3 p-2.5 rounded-xl bg-[#0B0E19]/60 border border-white/[0.04] ${act.gameId ? 'hover:bg-[#161C30] cursor-pointer' : ''} transition">
+                  <div class="w-8 h-8 rounded-lg bg-[#161C30] border border-white/[0.06] flex items-center justify-center shrink-0 ${act.type === 'plat' ? 'text-yellow-400' : 'text-violet-300'}">
+                    ${act.type === 'plat' ? icon('trophy', 'w-4 h-4') : icon(act.type === 'add' ? 'plus' : 'checkCircle', 'w-4 h-4')}
                   </div>
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs font-medium text-[#F5F3FF] leading-snug">${esc(act.text)}</p>
-                    <p class="text-[10px] font-mono text-[#A49EC0] mt-0.5">${formatRelativeTime(act.date)}</p>
+                    <p class="text-xs font-medium text-slate-200 leading-snug line-clamp-2">${esc(act.text)}</p>
+                    <p class="text-[10px] font-mono text-slate-500 mt-0.5">${formatRelativeTime(act.date)}</p>
                   </div>
                 </div>
               `).join('')}
             </div>
-          ` : `<p class="text-xs text-[#A49EC0] py-6 text-center">Tus cambios de estado y conquistas aparecerán aquí.</p>`}
+          ` : `
+            <div class="py-7 text-center">
+              <p class="text-xs text-slate-400">Tus platinos, cambios de estado y juegos agregados aparecerán aquí.</p>
+            </div>
+          `}
         </div>
       </div>
 
-      ${latestPlats.length ? `
-        <div class="space-y-3 pt-1">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">Últimos Platinos PS</h2>
-            <button type="button" onclick="PlatDex.openTrophyRoomEco('PS')" class="text-[11px] font-semibold text-[#C4B5FD] hover:underline">Ver salón completo &rarr;</button>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
-            ${latestPlats.map((g) => posterCard(g)).join('')}
+      <div class="space-y-3.5 pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-display text-base font-bold text-white">
+            ${tab === 'Switch' ? 'Completados al 100% · Nintendo' : (tab === 'PS_NOPLAT' ? '100% PlayStation (Sin Platino)' : 'Últimos Platinos de PlayStation')}
+          </h2>
+          <div class="flex items-center gap-2">
+            <div class="pd-subtabs !p-1">
+              <button type="button" onclick="PlatDex.setDashboardConquestTab('PS')" class="pd-subtab !py-1 !px-2.5 !text-[11px] ${tab === 'PS' ? 'is-active' : ''}">Platinos (${psPlats.length})</button>
+              <button type="button" onclick="PlatDex.setDashboardConquestTab('Switch')" class="pd-subtab !py-1 !px-2.5 !text-[11px] ${tab === 'Switch' ? '!bg-rose-500 !text-white' : ''}">Switch 100% (${sw100.length})</button>
+              ${psNoPlat100.length ? `<button type="button" onclick="PlatDex.setDashboardConquestTab('PS_NOPLAT')" class="pd-subtab !py-1 !px-2.5 !text-[11px] ${tab === 'PS_NOPLAT' ? '!bg-emerald-500 !text-[#070911]' : ''}">PS 100% (${psNoPlat100.length})</button>` : ''}
+            </div>
+            <button type="button" onclick="PlatDex.openTrophyRoomEco('${tab}')" class="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-violet-300 hover:text-white transition">
+              <span>Ver todo</span>${icon('arrowRight', 'w-3.5 h-3.5')}
+            </button>
           </div>
         </div>
-      ` : ''}
+
+        ${shelfList.length ? `
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+            ${shelfList.map((g) => posterCard(g)).join('')}
+          </div>
+        ` : `
+          <div class="pd-card p-8 text-center text-xs text-slate-400">
+            ${tab === 'Switch' ? 'Aún no tienes juegos de Nintendo completados al 100%.' : (tab === 'PS_NOPLAT' ? 'Aún no tienes juegos de PS sin platino al 100%.' : 'Aún no tienes trofeos Platino registrados.')}
+          </div>
+        `}
+      </div>
     </div>
   `;
 }
 
-function renderContinuePlayingHero(g, playingList) {
+function renderHeroSpotlight(g, playingList) {
   const coverUrl = cleanCoverUrl(g);
   const prog = Number(g.progress) || 0;
   const isSw = isNintendo(g);
+  const isNoPlat = isNoPlatPs(g);
   const tList = state.trophiesByGame[String(g.id)] || [];
   const tStats = computeTrophyStats(tList);
+  const meta = getGameMeta(g.id);
 
   return `
-    <div class="relative rounded-3xl overflow-hidden border border-[#A78BFA]/20 bg-gradient-to-r from-[#1A1330] via-[#151126] to-[#100D1E] min-h-[225px] flex flex-col justify-between shadow-2xl">
-      ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-15 blur-xl scale-105 pointer-events-none" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
-      <div class="absolute inset-0 bg-gradient-to-r from-[#130E24] via-[#161229]/90 to-[#1B1535]/75 pointer-events-none"></div>
+    <section class="hero-spotlight">
+      ${coverUrl ? `<div class="absolute inset-0 bg-cover bg-center opacity-20 blur-2xl scale-110 pointer-events-none" style="background-image:url('${esc(coverUrl)}')"></div>` : ''}
+      <div class="absolute inset-0 bg-gradient-to-r from-[#0B0E1A] via-[#111526]/92 to-[#161B33]/75 pointer-events-none"></div>
+      <div class="absolute -right-20 -top-24 w-80 h-80 rounded-full bg-violet-600/18 blur-3xl pointer-events-none"></div>
 
-      ${playingList.length > 1 ? `
-        <div class="relative z-10 px-6 pt-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          ${playingList.slice(0, 6).map((pg) => `
-            <button type="button" onclick="PlatDex.setDashboardFeatured('${esc(pg.id)}')" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold border transition ${String(pg.id) === String(g.id) ? 'bg-[#7C3AED] border-[#C4B5FD]/60 text-white' : 'bg-[#0A0812]/60 border-white/10 text-[#A49EC0] hover:text-white'}">
-              ${esc(pg.title)}
+      <div class="relative z-10 p-5 sm:p-7 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-violet-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>${g.status === 'Jugando' ? 'Jugando ahora' : 'Destacado'}</span>
+          </div>
+          ${playingList.length > 1 ? `
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+              ${playingList.slice(0, 5).map((pg) => `
+                <button type="button" onclick="PlatDex.setDashboardFeatured('${esc(pg.id)}')" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${String(pg.id) === String(g.id) ? 'bg-violet-600 border-violet-400/60 text-white' : 'bg-[#070911]/60 border-white/10 text-slate-400 hover:text-white'}">
+                  ${esc(pg.title)}
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div class="flex items-end gap-5 min-w-0 flex-1">
+            <div onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="w-24 sm:w-28 md:w-32 aspect-[2/3] rounded-2xl overflow-hidden border border-white/15 shadow-2xl shrink-0 cursor-pointer group bg-[#070911]">
+              ${renderCover(g, 'w-full h-full group-hover:scale-105 transition duration-500')}
+            </div>
+
+            <div class="min-w-0 flex-1 space-y-3">
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${platformBadge(g.platform)}
+                  ${statusBadge(g.status)}
+                </div>
+                <h1 onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="font-display text-xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight line-clamp-2 cursor-pointer hover:text-violet-200 transition">${esc(g.title)}</h1>
+              </div>
+
+              <div class="space-y-1.5 max-w-md">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-400">${isSw || isNoPlat ? 'Progreso de completado' : 'Progreso de trofeos'}</span>
+                  <span class="font-mono font-bold text-white">${prog}%</span>
+                </div>
+                <div class="h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div class="bar-fill h-full rounded-full ${prog >= 100 ? 'bg-emerald-400' : 'bg-gradient-to-r from-violet-600 via-violet-400 to-sky-400'}" style="width:${prog}%"></div>
+                </div>
+              </div>
+
+              ${!isSw && tList.length ? `
+                <div class="flex flex-wrap items-center gap-4 text-xs font-mono font-semibold text-slate-200">
+                  <span class="inline-flex items-center gap-1.5" title="Platino">${trophySvg('platinum', 'w-4 h-4')}${tStats.platinum.earned}/${tStats.platinum.total}</span>
+                  <span class="inline-flex items-center gap-1.5" title="Oro">${trophySvg('gold', 'w-4 h-4')}${tStats.gold.earned}/${tStats.gold.total}</span>
+                  <span class="inline-flex items-center gap-1.5" title="Plata">${trophySvg('silver', 'w-4 h-4')}${tStats.silver.earned}/${tStats.silver.total}</span>
+                  <span class="inline-flex items-center gap-1.5" title="Bronce">${trophySvg('bronze', 'w-4 h-4')}${tStats.bronze.earned}/${tStats.bronze.total}</span>
+                </div>
+              ` : `
+                <div class="flex flex-wrap items-center gap-4 text-xs font-mono text-slate-400">
+                  <span class="inline-flex items-center gap-1.5">${icon('clock', 'w-3.5 h-3.5 text-slate-500')}${g.duration || 0}h est.${meta.hoursPlayed ? ` · ${meta.hoursPlayed}h jugadas` : ''}</span>
+                  <span class="inline-flex items-center gap-1.5">${icon('flame', 'w-3.5 h-3.5 text-slate-500')}Dif. ${g.difficulty || '-'}/10</span>
+                </div>
+              `}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5 shrink-0">
+            ${!state.activeSession ? `
+              <button type="button" onclick="PlatDex.startSessionTimer('${esc(g.id)}')" class="pd-btn pd-btn-secondary !py-2.5 !px-3.5" title="Iniciar cronómetro de sesión">
+                ${icon('timer', 'w-4 h-4 text-sky-400')}<span>Sesión</span>
+              </button>
+            ` : ''}
+            <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="pd-btn pd-btn-primary !py-2.5 !px-5 flex-1 sm:flex-none">
+              ${icon('play', 'w-4 h-4 fill-white')}<span>Continuar</span>
             </button>
-          `).join('')}
-        </div>
-      ` : ''}
-
-      <div class="relative z-10 p-6 md:p-7 flex flex-col sm:flex-row sm:items-end justify-between gap-6 mt-auto">
-        <div class="flex items-end gap-5 min-w-0 flex-1">
-          <div onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="hidden sm:block w-24 md:w-28 aspect-[2/3] rounded-2xl overflow-hidden border border-white/20 shadow-2xl shrink-0 cursor-pointer hover:scale-[1.03] transition">
-            ${renderCover(g, 'w-full h-full')}
-          </div>
-          <div class="space-y-3 max-w-lg w-full min-w-0">
-            <div>
-              <p class="text-xs font-semibold text-[#C4B5FD]">Continuar jugando</p>
-              <h1 onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mt-0.5 line-clamp-2 cursor-pointer hover:text-[#C4B5FD] transition">${esc(g.title)}</h1>
-              <div class="mt-2">${platformBadge(g.platform)}</div>
-            </div>
-
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-xs">
-                <span class="text-[#A49EC0]">${isSw ? 'Progreso 100%' : 'Progreso de trofeos'}</span>
-                <span class="font-mono font-bold text-white">${prog}%</span>
-              </div>
-              <div class="h-2 rounded-full bg-white/10 overflow-hidden">
-                <div class="bar-fill h-full bg-gradient-to-r from-[#7C3AED] to-[#C4B5FD]" style="width:${prog}%"></div>
-              </div>
-            </div>
-
-            ${!isSw && tList.length ? `
-              <div class="flex items-center gap-4 pt-0.5 text-xs font-mono font-bold text-white">
-                <span class="inline-flex items-center gap-1.5">${trophySvg('platinum')}${tStats.platinum.earned}</span>
-                <span class="inline-flex items-center gap-1.5">${trophySvg('gold')}${tStats.gold.earned}</span>
-                <span class="inline-flex items-center gap-1.5">${trophySvg('silver')}${tStats.silver.earned}</span>
-                <span class="inline-flex items-center gap-1.5">${trophySvg('bronze')}${tStats.bronze.earned}</span>
-              </div>
-            ` : `
-              <p class="text-xs font-mono text-[#A49EC0]">${g.duration || 0}h estimadas · Dif. ${g.difficulty || '-'}/10</p>
-            `}
           </div>
         </div>
-
-        <button type="button" onclick="PlatDex.openGame('${esc(g.id)}', 'trophies')" class="shrink-0 inline-flex items-center justify-center gap-2 sm:px-5 sm:py-3 w-11 h-11 sm:w-auto sm:h-auto rounded-full sm:rounded-2xl bg-[#7C3AED] hover:bg-[#8B5CF6] border border-[#C4B5FD]/45 text-white text-xs font-bold transition shadow-xl shadow-[#7C3AED]/30">
-          <span>▶</span><span class="hidden sm:inline">Continuar</span>
-        </button>
       </div>
-    </div>
+    </section>
   `;
 }

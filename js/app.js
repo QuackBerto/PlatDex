@@ -1,4 +1,4 @@
-import { PLATFORMS, STATUSES } from './config.js';
+import { PLATFORMS, STATUSES, YT_STATUSES } from './config.js';
 import { callApi } from './api.js';
 import {
   state, loadState, saveState, exportBackupJson, importBackupJson,
@@ -8,17 +8,17 @@ import {
   getSessionElapsedMs, formatDurationClock
 } from './store.js';
 import {
-  esc, renderSidebar, notify, triggerToastUndo, openModal, openConfirmSheet, runPendingConfirm, closeModal, celebrate, cleanCoverUrl, renderCover
+  esc, icon, renderSidebar, notify, triggerToastUndo, openModal, openConfirmSheet, runPendingConfirm, closeModal, celebrate, cleanCoverUrl, renderCover
 } from './ui.js';
 import { dashboardUI, renderDashboard } from './dashboard.js';
-import { libraryUI, renderLibrary, updateLibraryResultsOnly } from './library.js';
+import { libraryUI, renderLibrary, updateLibraryResultsOnly, renderLibraryFiltersFormHtml } from './library.js';
 import { renderGameDetail, guideUIState, updateChecklistItemDom } from './gameDetail.js';
 import {
   trophyUIState, syncGameTrophiesFromPsn, enrichGameTrophiesWithAI, generateTrophyListWithAI,
   fetchTrophyGuideWithAI, toggleTrophyGuidePanel, updateTrophyListOnly, updateTrophyItemDom, updateTrophyRoomListOnly,
   recalculateGameProgressFromTrophies, renderTrophyRoom, onHallScroll, focusHallCard, stepHall
 } from './trophies.js';
-import { backlogUI, renderBacklog, renderGoals } from './backlog.js';
+import { backlogUI, renderBacklog, renderGoals, getBacklogPickerCandidates } from './backlog.js';
 import { renderWishlist, renderPhysical, renderJournal, renderCollections } from './collections.js';
 import { renderStats, mountStatsCharts, destroyCharts, rankingsUI, renderRankings, renderWrapped } from './stats.js';
 import { toolsUI, renderAiCopilot, renderPlanner, renderSettings } from './tools.js';
@@ -219,16 +219,11 @@ let wakeLockSentinel = null;
 
 function updateWakeLockUi(active) {
   const btn = document.getElementById('btn-wakelock');
-  const dot = document.getElementById('wakelock-dot');
-  if (!btn || !dot) return;
+  if (!btn) return;
   if (active) {
-    btn.classList.add('border-emerald-400/50', 'text-emerald-300', 'bg-emerald-500/15');
-    btn.classList.remove('text-[#94A3B8]');
-    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+    btn.classList.add('border-emerald-400/60', 'text-emerald-300', 'bg-emerald-500/15');
   } else {
-    btn.classList.remove('border-emerald-400/50', 'text-emerald-300', 'bg-emerald-500/15');
-    btn.classList.add('text-[#94A3B8]');
-    dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+    btn.classList.remove('border-emerald-400/60', 'text-emerald-300', 'bg-emerald-500/15');
   }
 }
 
@@ -278,15 +273,20 @@ window.PlatDex = {
   },
 
   setDashboardConquestTab(eco) {
-    dashboardUI.conquestTab = eco === 'Switch' ? 'Switch' : 'PS';
+    dashboardUI.conquestTab = eco === 'Switch' ? 'Switch' : (eco === 'PS_NOPLAT' ? 'PS_NOPLAT' : 'PS');
+    renderCurrentView();
+  },
+
+  cycleDashboardNextPick() {
+    dashboardUI.nextPickOffset = (Number(dashboardUI.nextPickOffset) || 0) + 1;
     renderCurrentView();
   },
 
   openTrophyRoomEco(eco) {
-    state.trophyRoomFilter.eco = eco === 'Switch' ? 'Switch' : 'PS';
+    state.trophyRoomFilter.eco = eco === 'Switch' ? 'Switch' : (eco === 'PS_NOPLAT' ? 'PS_NOPLAT' : 'PS');
     state.trophyRoomFilter.year = 'all';
     state.trophyRoomFilter.search = '';
-    this.navigate('trophy-room');
+    this.navigate('profile');
   },
 
   openActivePlayingGame() {
@@ -337,14 +337,14 @@ window.PlatDex = {
     if (!term) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     const hits = state.games.filter((g) => String(g.title).toLowerCase().includes(term)).slice(0, 8);
     if (!hits.length) {
-      box.innerHTML = '<p class="p-3 text-xs text-[#9892B0]">Sin resultados.</p>';
+      box.innerHTML = '<p class="p-3 text-xs text-slate-400">Sin resultados.</p>';
     } else {
       box.innerHTML = hits.map((g) => `
-        <button type="button" onclick="PlatDex.openGame('${esc(g.id)}');document.getElementById('global-search-results').classList.add('hidden');" class="w-full px-3.5 py-2.5 hover:bg-[#1B172E] flex items-center gap-3 text-left transition border-b border-white/[0.05] last:border-0">
+        <button type="button" onclick="PlatDex.openGame('${esc(g.id)}');document.getElementById('global-search-results').classList.add('hidden');" class="w-full px-3.5 py-2.5 hover:bg-[#161C30] flex items-center gap-3 text-left transition border-b border-white/[0.05] last:border-0">
           <div class="w-8 aspect-[2/3] rounded overflow-hidden shrink-0">${renderCover(g, 'w-full h-full')}</div>
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-bold text-[#F3F0FF] truncate">${esc(g.title)}</p>
-            <p class="text-[10px] font-mono text-[#9892B0]">${esc(g.platform)} · ${esc(g.status)} · ${g.progress || 0}%</p>
+            <p class="text-xs font-bold text-slate-100 truncate">${esc(g.title)}</p>
+            <p class="text-[10px] font-mono text-slate-400">${esc(g.platform)} · ${esc(g.status)} · ${g.progress || 0}%</p>
           </div>
         </button>
       `).join('');
@@ -360,6 +360,31 @@ window.PlatDex = {
   },
   toggleLibraryFiltersPanel() {
     libraryUI.filtersExpanded = !libraryUI.filtersExpanded;
+    renderCurrentView();
+  },
+  openLibraryFiltersResponsive() {
+    if (window.innerWidth < 640) {
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-base font-bold text-white">Filtros de biblioteca</h3>
+            <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400 hover:text-white">${icon('x', 'w-4 h-4')}</button>
+          </div>
+          ${renderLibraryFiltersFormHtml()}
+          <div class="grid grid-cols-2 gap-2.5 pt-2">
+            <button type="button" onclick="PlatDex.resetLibFilters();PlatDex.closeModal();" class="pd-btn pd-btn-secondary w-full">Limpiar</button>
+            <button type="button" onclick="PlatDex.closeModal()" class="pd-btn pd-btn-primary w-full">Aplicar</button>
+          </div>
+        </div>
+      `);
+      return;
+    }
+    libraryUI.filtersExpanded = !libraryUI.filtersExpanded;
+    renderCurrentView();
+  },
+  toggleFavoriteLibFilter() {
+    state.libraryFilters.favoriteOnly = !state.libraryFilters.favoriteOnly;
+    state.libraryFilters.limit = 40;
     renderCurrentView();
   },
   toggleLibrarySearchBar() {
@@ -394,7 +419,7 @@ window.PlatDex = {
     if (!updateLibraryResultsOnly()) renderCurrentView();
   },
   resetLibFilters() {
-    state.libraryFilters = { search: '', platform: 'all', status: 'all', genre: 'all', difficulty: 'all', duration: 'all', progress: 'all', sort: 'default', viewMode: state.libraryFilters.viewMode, limit: 40 };
+    state.libraryFilters = { search: '', platform: 'all', status: 'all', genre: 'all', difficulty: 'all', duration: 'all', progress: 'all', favoriteOnly: false, sort: 'default', viewMode: state.libraryFilters.viewMode, limit: 40 };
     renderCurrentView();
   },
   loadMoreLibrary() {
@@ -415,6 +440,25 @@ window.PlatDex = {
   setGameTab(tab) {
     state.activeGameTab = tab;
     renderCurrentView();
+  },
+  toggleMetadataEditor() {
+    guideUIState.showMetaEditor = !guideUIState.showMetaEditor;
+    renderCurrentView();
+  },
+  saveGameYoutubeMeta(e, gameId) {
+    e.preventDefault();
+    const checked = document.querySelector('input[name="gd-yt-status"]:checked');
+    const ytStatus = (checked && checked.value) || 'none';
+    const ytIdea = (document.getElementById('gd-yt-idea')?.value || '').trim();
+    const ytNotes = (document.getElementById('gd-yt-notes')?.value || '').trim();
+    setGameMeta(gameId, { ytStatus, ytIdea, ytNotes });
+    renderCurrentView();
+    notify('Plan de YouTube guardado', 'success');
+  },
+  quickSetGameYtStatus(gameId, ytStatus) {
+    setGameMeta(gameId, { ytStatus });
+    renderCurrentView();
+    notify('Estado de grabación actualizado', 'success');
   },
   focusTrophySearch(query) {
     trophyUIState.search = String(query || '').trim();
@@ -610,30 +654,30 @@ window.PlatDex = {
         <div class="flex justify-between items-center">
           <div>
             <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Finalizar sesión</p>
-            <h3 class="text-base font-bold text-[#F3F0FF]">${esc(s.gameTitle)}</h3>
+            <h3 class="text-base font-bold text-slate-100">${esc(s.gameTitle)}</h3>
           </div>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0] hover:text-white">✕</button>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400 hover:text-white">${icon('x', 'w-4 h-4')}</button>
         </div>
-        <div class="rounded-xl bg-[#100E1B] border border-white/[0.08] px-4 py-3 flex items-center justify-between">
-          <span class="text-xs text-[#9892B0]">Tiempo cronometrado</span>
-          <span class="font-mono text-lg font-extrabold text-[#C4B5FD]">${clockText}</span>
+        <div class="rounded-xl bg-[#0B0E19] border border-white/[0.08] px-4 py-3 flex items-center justify-between">
+          <span class="text-xs text-slate-400">Tiempo cronometrado</span>
+          <span class="font-mono text-lg font-extrabold text-violet-300">${clockText}</span>
         </div>
         <form onsubmit="PlatDex.submitFinishedSession(event)" class="space-y-3">
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="text-[11px] text-[#9892B0] block mb-1">Horas a registrar</label>
+              <label class="text-[11px] text-slate-400 block mb-1">Horas a registrar</label>
               <input type="number" step="0.1" min="0.1" id="fs-hours" value="${hrs}" required class="pd-input w-full font-mono">
             </div>
             <div>
-              <label class="text-[11px] text-[#9892B0] block mb-1">Trofeos / hitos ganados</label>
+              <label class="text-[11px] text-slate-400 block mb-1">Trofeos / hitos ganados</label>
               <input type="number" min="0" id="fs-trophies" value="0" class="pd-input w-full font-mono">
             </div>
           </div>
           <div>
-            <label class="text-[11px] text-[#9892B0] block mb-1">Resumen de tu avance</label>
+            <label class="text-[11px] text-slate-400 block mb-1">Resumen de tu avance</label>
             <textarea id="fs-summary" rows="3" required placeholder="Ej. Vencí al jefe de zona, junté 6 coleccionables y dejé guardado antes del punto de no retorno..." class="pd-input w-full"></textarea>
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-500/90 text-[#0C0A14] text-xs font-extrabold transition">Guardar en Gaming Journal</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-500/90 text-[#070911] text-xs font-extrabold transition">Guardar en Gaming Journal</button>
         </form>
       </div>
     `);
@@ -811,7 +855,7 @@ window.PlatDex = {
     updatedChkIds.forEach((cid) => updateChecklistItemDom(gameId, cid));
 
     if (t.earned) {
-      notify(`✓ ${t.name}`, 'success', {
+      notify(`Completado: ${t.name}`, 'success', {
         onUndo: () => {
           t.earned = prevEarned;
           t.earnedDate = prevDate;
@@ -829,8 +873,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#F3F0FF]">${isSw ? 'Nuevo logro personalizado (Nintendo)' : 'Agregar trofeo manual'}</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0] hover:text-white">✕</button>
+          <h3 class="text-base font-bold text-slate-100">${isSw ? 'Nuevo logro personalizado (Nintendo)' : 'Agregar trofeo manual'}</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400 hover:text-white">${icon('x', 'w-4 h-4')}</button>
         </div>
         <form onsubmit="PlatDex.submitManualTrophy(event, '${esc(gameId)}')" class="space-y-3">
           <input type="text" id="mt-name" required placeholder="Nombre del trofeo o reto" class="pd-input w-full">
@@ -846,12 +890,12 @@ window.PlatDex = {
             </select>
             <input type="text" id="mt-dlc" placeholder="Nombre DLC (dejar vacío si base)" class="pd-input">
           </div>
-          <div class="flex flex-wrap gap-4 text-xs text-[#9892B0]">
+          <div class="flex flex-wrap gap-4 text-xs text-slate-400">
             <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-missable" class="accent-amber-400"> Perdible</label>
             <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-online" class="accent-rose-400"> Online</label>
-            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-hidden" class="accent-[#8B5CF6]"> Oculto</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="mt-hidden" class="accent-violet-500"> Oculto</label>
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Guardar</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">Guardar</button>
         </form>
       </div>
     `);
@@ -906,9 +950,9 @@ window.PlatDex = {
       const qw = (res.quickWins || []).map((q) => `<li>${esc(q)}</li>`).join('');
       const ho = (res.hardOnes || []).map((h) => `<li>${esc(h)}</li>`).join('');
       trophyUIState.aiStrategyHtml = `
-        <p class="font-semibold text-[#F3F0FF]">${esc(res.verdict || '')}</p>
-        ${qw ? `<p class="text-emerald-300 font-bold pt-1">Rápidos primero:</p><ul class="list-disc pl-4 text-[#9892B0]">${qw}</ul>` : ''}
-        ${ho ? `<p class="text-amber-300 font-bold pt-1">Los más exigentes:</p><ul class="list-disc pl-4 text-[#9892B0]">${ho}</ul>` : ''}
+        <p class="font-semibold text-slate-100">${esc(res.verdict || '')}</p>
+        ${qw ? `<p class="text-emerald-300 font-bold pt-1">Rápidos primero:</p><ul class="list-disc pl-4 text-slate-400">${qw}</ul>` : ''}
+        ${ho ? `<p class="text-amber-300 font-bold pt-1">Los más exigentes:</p><ul class="list-disc pl-4 text-slate-400">${ho}</ul>` : ''}
       `;
       renderCurrentView();
     } catch (err) {
@@ -1004,31 +1048,31 @@ window.PlatDex = {
       <div class="space-y-4">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD]">Ajustar contador</p>
-            <h3 class="text-base font-bold text-[#F3F0FF] leading-snug">${esc(it.text)}</h3>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-violet-300">Ajustar contador</p>
+            <h3 class="text-base font-bold text-slate-100 leading-snug">${esc(it.text)}</h3>
           </div>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0] hover:text-white">✕</button>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400 hover:text-white">${icon('x', 'w-4 h-4')}</button>
         </div>
 
         <form onsubmit="PlatDex.saveCounterSheet(event, '${esc(gameId)}', '${esc(itemId)}')" class="space-y-4">
           <div class="flex items-center justify-center gap-3 py-2">
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-1, ${target})" class="w-12 h-12 rounded-2xl bg-[#1B172E] hover:bg-[#241E3D] border border-white/10 text-xl font-bold text-[#F3F0FF]">&minus;</button>
-            <div class="flex items-baseline gap-1.5 bg-[#0C0A14] border border-[#8B5CF6]/35 rounded-2xl px-4 py-2">
-              <input type="number" inputmode="numeric" id="cs-val" min="0" max="${target}" value="${cur}" class="w-20 bg-transparent text-center font-mono text-2xl font-extrabold text-[#C4B5FD] focus:outline-none">
-              <span class="font-mono text-sm text-[#9892B0]">/ ${target}</span>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-1, ${target})" class="w-12 h-12 rounded-2xl bg-[#161C30] hover:bg-[#1E2640] border border-white/10 text-xl font-bold text-slate-100">&minus;</button>
+            <div class="flex items-baseline gap-1.5 bg-[#070911] border border-violet-400/35 rounded-2xl px-4 py-2">
+              <input type="number" inputmode="numeric" id="cs-val" min="0" max="${target}" value="${cur}" class="w-20 bg-transparent text-center font-mono text-2xl font-extrabold text-violet-300 focus:outline-none">
+              <span class="font-mono text-sm text-slate-400">/ ${target}</span>
             </div>
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(1, ${target})" class="w-12 h-12 rounded-2xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white text-xl font-bold text-white">+</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(1, ${target})" class="w-12 h-12 rounded-2xl bg-violet-600 hover:bg-violet-500 hover:text-white text-xl font-bold text-white">+</button>
           </div>
 
           <div class="grid grid-cols-5 gap-1.5 text-xs font-mono font-bold">
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-5, ${target})" class="py-2 rounded-xl bg-[#1B172E] hover:bg-[#241E3D] text-[#9892B0] hover:text-white">-5</button>
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(5, ${target})" class="py-2 rounded-xl bg-[#1B172E] hover:bg-[#241E3D] text-[#F3F0FF]">+5</button>
-            <button type="button" onclick="PlatDex.adjustCounterSheetVal(10, ${target})" class="py-2 rounded-xl bg-[#1B172E] hover:bg-[#241E3D] text-[#F3F0FF]">+10</button>
-            <button type="button" onclick="PlatDex.setCounterSheetVal(0)" class="py-2 rounded-xl bg-[#1B172E] hover:bg-rose-500/20 text-rose-400">0</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(-5, ${target})" class="py-2 rounded-xl bg-[#161C30] hover:bg-[#1E2640] text-slate-400 hover:text-white">-5</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(5, ${target})" class="py-2 rounded-xl bg-[#161C30] hover:bg-[#1E2640] text-slate-100">+5</button>
+            <button type="button" onclick="PlatDex.adjustCounterSheetVal(10, ${target})" class="py-2 rounded-xl bg-[#161C30] hover:bg-[#1E2640] text-slate-100">+10</button>
+            <button type="button" onclick="PlatDex.setCounterSheetVal(0)" class="py-2 rounded-xl bg-[#161C30] hover:bg-rose-500/20 text-rose-400">0</button>
             <button type="button" onclick="PlatDex.setCounterSheetVal(${target})" class="py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-white">Max</button>
           </div>
 
-          <button type="submit" class="w-full py-3 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white text-white text-xs font-extrabold transition">Guardar avance</button>
+          <button type="submit" class="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 hover:text-white text-white text-xs font-extrabold transition">Guardar avance</button>
         </form>
       </div>
     `);
@@ -1239,10 +1283,27 @@ window.PlatDex = {
   setBacklogTab(t) { backlogUI.tab = t; renderCurrentView(); },
   toggleBacklogCalc() { backlogUI.showCalc = !backlogUI.showCalc; renderCurrentView(); },
   cycleBacklogPriority(gameId) {
-    const order = ['normal', 'alta', 'ahora'];
+    const order = ['normal', 'alta', 'ahora', 'baja'];
     const cur = getGameMeta(gameId).backlogPriority || 'normal';
     const next = order[(order.indexOf(cur) + 1) % order.length];
     setGameMeta(gameId, { backlogPriority: next });
+    renderCurrentView();
+  },
+  setBacklogPicker(key, val) {
+    backlogUI[key] = val;
+    backlogUI.pickedGameId = null;
+    renderCurrentView();
+  },
+  runBacklogNowPicker() {
+    const pool = getBacklogPickerCandidates();
+    if (!pool.length) {
+      return notify('No hay juegos en tu backlog con esos criterios', 'error');
+    }
+    const candidates = pool.length > 1
+      ? pool.filter((g) => String(g.id) !== String(backlogUI.pickedGameId))
+      : pool;
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    backlogUI.pickedGameId = String(pick.id);
     renderCurrentView();
   },
   setWeeklyHours(v) { state.profile.weeklyHours = Math.max(1, Number(v) || 10); saveState(); renderCurrentView(); },
@@ -1250,8 +1311,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#F3F0FF]">Nuevo objetivo personal</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
+          <h3 class="text-base font-bold text-slate-100">Nuevo objetivo personal</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400">${icon('x', 'w-4 h-4')}</button>
         </div>
         <form onsubmit="PlatDex.submitGoal(event)" class="space-y-3">
           <input type="text" id="gl-title" required placeholder="Ej. Conseguir 5 platinos este mes" class="pd-input w-full">
@@ -1260,7 +1321,7 @@ window.PlatDex = {
             <input type="text" id="gl-unit" placeholder="Unidad (platinos, juegos...)" class="pd-input">
           </div>
           <input type="text" id="gl-cat" placeholder="Categoría (Mensual, Anual, Saga...)" class="pd-input w-full">
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Crear objetivo</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">Crear objetivo</button>
         </form>
       </div>
     `);
@@ -1309,8 +1370,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#F3F0FF]">Añadir a Wishlist</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
+          <h3 class="text-base font-bold text-slate-100">Añadir a Wishlist</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400">${icon('x', 'w-4 h-4')}</button>
         </div>
         <form onsubmit="PlatDex.submitWishlist(event)" class="space-y-3">
           <input type="text" id="wl-title" required placeholder="Nombre del videojuego" class="pd-input w-full">
@@ -1323,7 +1384,7 @@ window.PlatDex = {
             <input type="number" id="wl-tgt" placeholder="Precio deseado ($)" class="pd-input">
           </div>
           <input type="text" id="wl-rel" placeholder="Fecha lanzamiento (opcional)" class="pd-input w-full">
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Guardar en Wishlist</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">Guardar en Wishlist</button>
         </form>
       </div>
     `);
@@ -1364,8 +1425,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#F3F0FF]">Registrar juego físico</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
+          <h3 class="text-base font-bold text-slate-100">Registrar juego físico</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400">${icon('x', 'w-4 h-4')}</button>
         </div>
         <form onsubmit="PlatDex.submitPhysical(event)" class="space-y-3">
           <input type="text" id="ph-title" required placeholder="Título del juego" class="pd-input w-full">
@@ -1381,11 +1442,11 @@ window.PlatDex = {
             <input type="text" id="ph-cond" value="Excelente" placeholder="Estado del disco/cartucho" class="pd-input">
             <input type="text" id="ph-store" placeholder="Tienda (Liverpool, Amazon...)" class="pd-input">
           </div>
-          <div class="flex gap-4 text-xs text-[#9892B0]">
+          <div class="flex gap-4 text-xs text-slate-400">
             <label class="flex items-center gap-1.5"><input type="checkbox" id="ph-box" checked class="accent-emerald-400"> Con caja</label>
             <label class="flex items-center gap-1.5"><input type="checkbox" id="ph-man" class="accent-emerald-400"> Con manual</label>
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Registrar</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">Registrar</button>
         </form>
       </div>
     `);
@@ -1461,8 +1522,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#F3F0FF]">Nueva colección o saga</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
+          <h3 class="text-base font-bold text-slate-100">Nueva colección o saga</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400">${icon('x', 'w-4 h-4')}</button>
         </div>
         <form onsubmit="PlatDex.submitCollection(event)" class="space-y-3">
           <input type="text" id="col-name" required placeholder="Ej. Saga Soulsborne, Terror favorito..." class="pd-input w-full">
@@ -1470,7 +1531,7 @@ window.PlatDex = {
             <option value="Saga / Franquicia">Saga / Franquicia</option>
             <option value="Colección personalizada">Colección personalizada</option>
           </select>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Crear</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">Crear</button>
         </form>
       </div>
     `);
@@ -1490,14 +1551,14 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#F3F0FF]">Añadir juego a colección</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
+          <h3 class="text-base font-bold text-slate-100">Añadir juego a colección</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400">${icon('x', 'w-4 h-4')}</button>
         </div>
         <form onsubmit="PlatDex.addGameToCollection(event, '${esc(colId)}')" class="space-y-3">
           <select id="col-game-sel" required class="pd-input w-full">
             ${gamesSorted.map((g) => `<option value="${esc(g.id)}">${esc(g.title)} (${esc(g.platform)})</option>`).join('')}
           </select>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] text-white text-xs font-bold">Añadir</button>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-bold">Añadir</button>
         </form>
       </div>
     `);
@@ -1524,6 +1585,56 @@ window.PlatDex = {
     ytUI.tab = tab;
     if (tab !== 'arena') ytUI.cleanMode = false;
     renderCurrentView();
+  },
+  ytSetPipelineFilter(f) {
+    ytUI.pipelineFilter = f || 'all';
+    renderCurrentView();
+  },
+  ytOpenAddToPipelineModal() {
+    const sorted = state.games.slice().sort((a, b) => a.title.localeCompare(b.title));
+    openModal(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display text-base font-bold text-white">Añadir juego al plan de YouTube</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400 hover:text-white">${icon('x', 'w-4 h-4')}</button>
+        </div>
+        <form onsubmit="PlatDex.ytSubmitAddToPipeline(event)" class="space-y-3.5">
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Videojuego</label>
+            <select id="ytp-game" required class="pd-input w-full">
+              ${sorted.map((g) => `<option value="${esc(g.id)}">${esc(g.title)} (${esc(g.platform)})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Etapa</label>
+            <select id="ytp-status" class="pd-input w-full">
+              ${YT_STATUSES.filter((s) => s.id !== 'none').map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Idea de título o enfoque</label>
+            <input type="text" id="ytp-idea" placeholder="Ej. Platinando sin morir, reto de 24h..." class="pd-input w-full">
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Notas de grabación (opcional)</label>
+            <textarea id="ytp-notes" rows="3" placeholder="Puntos clave, jefes o momentos a capturar..." class="pd-input w-full"></textarea>
+          </div>
+          <button type="submit" class="pd-btn pd-btn-primary w-full !py-2.5">Guardar en el plan</button>
+        </form>
+      </div>
+    `);
+  },
+  ytSubmitAddToPipeline(e) {
+    e.preventDefault();
+    const gid = document.getElementById('ytp-game').value;
+    const ytStatus = document.getElementById('ytp-status').value;
+    const ytIdea = document.getElementById('ytp-idea').value.trim();
+    const ytNotes = document.getElementById('ytp-notes').value.trim();
+    if (!gid) return;
+    setGameMeta(gid, { ytStatus, ytIdea, ytNotes });
+    closeModal();
+    renderCurrentView();
+    notify('Juego añadido al plan de YouTube', 'success');
   },
   ytSetEco(eco) {
     ytUI.eco = eco;
@@ -1738,13 +1849,13 @@ window.PlatDex = {
     try {
       const res = await callApi('buscarPorAntojoIA', [q, toolsUI.aiEco]);
       const matches = (res && res.matches) || [];
-      box.innerHTML = (res.summary ? `<p class="text-xs font-semibold text-[#C4B5FD]">${esc(res.summary)}</p>` : '') +
+      box.innerHTML = (res.summary ? `<p class="text-xs font-semibold text-violet-300">${esc(res.summary)}</p>` : '') +
         `<div class="grid grid-cols-1 md:grid-cols-3 gap-3">${matches.map((m) => {
           const g = getGameById(m.id);
           if (!g) return '';
-          return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#141122] hover:bg-[#241E3D] border border-white/10 flex items-center gap-3 cursor-pointer transition">
+          return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#111524] hover:bg-[#1E2640] border border-white/10 flex items-center gap-3 cursor-pointer transition">
             <div class="w-11 aspect-[2/3] rounded overflow-hidden shrink-0">${renderCover(g, 'w-full h-full')}</div>
-            <div class="min-w-0"><p class="text-xs font-bold text-[#F3F0FF] truncate">${esc(g.title)}</p><p class="text-[11px] text-[#9892B0] mt-0.5 line-clamp-2">${esc(m.reason)}</p></div>
+            <div class="min-w-0"><p class="text-xs font-bold text-slate-100 truncate">${esc(g.title)}</p><p class="text-[11px] text-slate-400 mt-0.5 line-clamp-2">${esc(m.reason)}</p></div>
           </div>`;
         }).join('')}</div>`;
       box.classList.remove('hidden');
@@ -1760,9 +1871,9 @@ window.PlatDex = {
     if (btn) { btn.disabled = true; btn.innerText = 'Evaluando...'; }
     try {
       const res = await callApi('evaluarCompraImpulsivaIA', [title, price]);
-      box.innerHTML = `<div class="p-4 rounded-xl bg-[#141122] border border-amber-400/35 space-y-2 text-xs">
+      box.innerHTML = `<div class="p-4 rounded-xl bg-[#111524] border border-amber-400/35 space-y-2 text-xs">
         <p class="text-sm font-extrabold text-amber-300 uppercase">${esc(res.verdict || 'Veredicto')}</p>
-        <p class="text-[#F3F0FF] leading-relaxed">${esc(res.summary || '')}</p>
+        <p class="text-slate-100 leading-relaxed">${esc(res.summary || '')}</p>
       </div>`;
       box.classList.remove('hidden');
     } catch (err) { notify(err.message, 'error'); }
@@ -1777,9 +1888,9 @@ window.PlatDex = {
       box.innerHTML = (picks || []).map((p) => {
         const g = getGameById(p.id);
         if (!g) return '';
-        return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#141122] hover:bg-[#241E3D] border border-white/10 flex items-center gap-3 cursor-pointer transition">
+        return `<div onclick="PlatDex.openGame('${esc(g.id)}')" class="p-3.5 rounded-xl bg-[#111524] hover:bg-[#1E2640] border border-white/10 flex items-center gap-3 cursor-pointer transition">
           <div class="w-11 aspect-[2/3] rounded overflow-hidden shrink-0">${renderCover(g, 'w-full h-full')}</div>
-          <div class="min-w-0"><span class="text-[10px] font-bold text-[#C4B5FD] uppercase">${esc(p.tag)}</span><p class="text-xs font-bold text-[#F3F0FF] truncate">${esc(g.title)}</p><p class="text-[11px] text-[#9892B0] line-clamp-2">${esc(p.reason)}</p></div>
+          <div class="min-w-0"><span class="text-[10px] font-bold text-violet-300 uppercase">${esc(p.tag)}</span><p class="text-xs font-bold text-slate-100 truncate">${esc(g.title)}</p><p class="text-[11px] text-slate-400 line-clamp-2">${esc(p.reason)}</p></div>
         </div>`;
       }).join('');
       box.classList.remove('hidden');
@@ -1917,8 +2028,8 @@ window.PlatDex = {
     openModal(`
       <div class="space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="text-base font-bold text-[#F3F0FF]">Agregar videojuego</h3>
-          <button type="button" onclick="PlatDex.closeModal()" class="text-[#9892B0]">✕</button>
+          <h3 class="text-base font-bold text-slate-100">Agregar videojuego</h3>
+          <button type="button" onclick="PlatDex.closeModal()" class="text-slate-400">${icon('x', 'w-4 h-4')}</button>
         </div>
         <form onsubmit="PlatDex.submitNewGame(event)" class="space-y-3.5">
           <input type="text" id="ng-title" required placeholder="Nombre del juego..." class="pd-input w-full">
@@ -1926,11 +2037,11 @@ window.PlatDex = {
             <select id="ng-platform" class="pd-input">${PLATFORMS.map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
             <select id="ng-status" class="pd-input">${STATUSES.map((s) => `<option value="${s}">${s}</option>`).join('')}</select>
           </div>
-          <label class="flex items-center gap-2 p-3 rounded-xl bg-[#7C3AED]/15 border border-[#8B5CF6]/30 text-xs text-[#F3F0FF] cursor-pointer">
-            <input type="checkbox" id="ng-ai" checked class="accent-[#7C3AED] w-4 h-4">
+          <label class="flex items-center gap-2 p-3 rounded-xl bg-violet-600/15 border border-violet-400/30 text-xs text-slate-100 cursor-pointer">
+            <input type="checkbox" id="ng-ai" checked class="accent-violet-600 w-4 h-4">
             <span>Autollenar horas, dificultad, alertas y carátula con Gemini AI</span>
           </label>
-          <button type="submit" id="ng-submit" class="w-full py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] hover:text-white text-white text-xs font-bold transition">Guardar juego</button>
+          <button type="submit" id="ng-submit" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 hover:text-white text-white text-xs font-bold transition">Guardar juego</button>
         </form>
       </div>
     `);
@@ -1979,6 +2090,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && ytUI.cleanMode) {
     window.PlatDex.ytToggleCleanMode(false);
   }
+  if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+    const gs = document.getElementById('global-search');
+    if (gs && window.innerWidth >= 1024) {
+      e.preventDefault();
+      gs.focus();
+    }
+  }
 });
 
 // Bootstrapping
@@ -2019,7 +2137,7 @@ async function init() {
     if (hasLocal) {
       notify('Modo sin conexión: mostrando datos locales guardados');
     } else {
-      loader.innerHTML = `<div class="pd-card p-6 max-w-md mx-auto text-center space-y-2 border-rose-400/40"><p class="text-sm font-bold text-rose-400">Error de conexión</p><p class="text-xs text-[#9892B0]">${esc(err.message)}</p></div>`;
+      loader.innerHTML = `<div class="pd-card p-6 max-w-md mx-auto text-center space-y-2 border-rose-400/40"><p class="text-sm font-bold text-rose-400">Error de conexión</p><p class="text-xs text-slate-400">${esc(err.message)}</p></div>`;
     }
   }
 }

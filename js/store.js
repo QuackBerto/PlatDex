@@ -70,6 +70,7 @@ export const state = {
     difficulty: 'all',
     duration: 'all',
     progress: 'all',
+    favoriteOnly: false,
     sort: 'default',
     viewMode: 'grid',
     limit: 40

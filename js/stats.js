@@ -1,5 +1,5 @@
 import { state, getPlayerStats, getGameMeta, isNintendo, getRealDate } from './store.js';
-import { esc, renderCover, platformBadge } from './ui.js';
+import { esc, icon, renderCover, platformBadge } from './ui.js';
 
 let chartInstances = [];
 
@@ -29,32 +29,34 @@ export function renderStats() {
     <div class="space-y-6">
       ${renderStatsHubNav('stats')}
       <div>
-        <h1 class="text-2xl font-extrabold text-[#F3F0FF]">Estadísticas</h1>
-        <p class="text-xs text-[#9892B0] mt-0.5">Análisis visual completo de tu biblioteca, dificultad y ritmo de platinos</p>
+        <h1 class="text-2xl font-extrabold text-slate-100">Estadísticas</h1>
+        <p class="text-xs text-slate-400 mt-0.5">Análisis visual completo de tu biblioteca, dificultad y ritmo de platinos</p>
       </div>
 
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="pd-card p-4"><p class="text-[10px] uppercase text-[#9892B0] font-bold">Total juegos</p><p class="text-2xl font-extrabold font-mono text-[#F3F0FF] mt-1">${stats.total}</p></div>
-        <div class="pd-card p-4"><p class="text-[10px] uppercase text-[#9892B0] font-bold">Tasa finalización</p><p class="text-2xl font-extrabold font-mono text-emerald-300 mt-1">${stats.completionRate}%</p></div>
-        <div class="pd-card p-4"><p class="text-[10px] uppercase text-[#9892B0] font-bold">Dif. promedio platinos</p><p class="text-2xl font-extrabold font-mono text-[#C4B5FD] mt-1">${avgPlatDiff} / 10</p></div>
-        <div class="pd-card p-4"><p class="text-[10px] uppercase text-[#9892B0] font-bold">Duración promedio</p><p class="text-2xl font-extrabold font-mono text-amber-300 mt-1">${avgTime}h</p></div>
+      <div class="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
+        <div class="pd-card p-4"><p class="text-[10px] uppercase text-slate-400 font-bold">Platinos PS</p><p class="font-display text-2xl font-extrabold font-mono text-yellow-400 mt-1">${stats.plats}</p></div>
+        <div class="pd-card p-4"><p class="text-[10px] uppercase text-slate-400 font-bold">100% Switch</p><p class="font-display text-2xl font-extrabold font-mono text-rose-400 mt-1">${stats.nintendo100}</p></div>
+        <div class="pd-card p-4"><p class="text-[10px] uppercase text-slate-400 font-bold">100% PS (s/Plat)</p><p class="font-display text-2xl font-extrabold font-mono text-emerald-400 mt-1">${stats.psNoPlat100 || 0}</p></div>
+        <div class="pd-card p-4"><p class="text-[10px] uppercase text-slate-400 font-bold">Finalización</p><p class="font-display text-2xl font-extrabold font-mono text-sky-300 mt-1">${stats.completionRate}%</p></div>
+        <div class="pd-card p-4"><p class="text-[10px] uppercase text-slate-400 font-bold">Dif. Platinos</p><p class="font-display text-2xl font-extrabold font-mono text-violet-300 mt-1">${avgPlatDiff}/10</p></div>
+        <div class="pd-card p-4"><p class="text-[10px] uppercase text-slate-400 font-bold">Duración prom.</p><p class="font-display text-2xl font-extrabold font-mono text-white mt-1">${avgTime}h</p></div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="pd-card p-5">
-          <h3 class="text-sm font-bold text-[#F3F0FF] mb-4">Juegos por plataforma</h3>
+          <h3 class="text-sm font-bold text-slate-100 mb-4">Juegos por plataforma</h3>
           <div class="h-64"><canvas id="chart-platforms"></canvas></div>
         </div>
         <div class="pd-card p-5">
-          <h3 class="text-sm font-bold text-[#F3F0FF] mb-4">Distribución por estado</h3>
+          <h3 class="text-sm font-bold text-slate-100 mb-4">Distribución por estado</h3>
           <div class="h-64"><canvas id="chart-status"></canvas></div>
         </div>
         <div class="pd-card p-5">
-          <h3 class="text-sm font-bold text-[#F3F0FF] mb-4">Platinos PS vs 100% Switch por año</h3>
+          <h3 class="text-sm font-bold text-slate-100 mb-4">Platinos PS vs 100% Switch por año</h3>
           <div class="h-64"><canvas id="chart-years"></canvas></div>
         </div>
         <div class="pd-card p-5">
-          <h3 class="text-sm font-bold text-[#F3F0FF] mb-4">Dificultad de tus Platinos (PS)</h3>
+          <h3 class="text-sm font-bold text-slate-100 mb-4">Dificultad de tus Platinos (PS)</h3>
           <div class="h-64"><canvas id="chart-difficulty"></canvas></div>
         </div>
       </div>
@@ -78,7 +80,7 @@ export function mountStatsCharts() {
       type: 'doughnut',
       data: {
         labels: Object.keys(platCounts),
-        datasets: [{ data: Object.values(platCounts), backgroundColor: ['#7C3AED', '#A78BFA', '#F43F5E', '#F59E0B', '#10B981', '#64748B'], borderWidth: 0 }]
+        datasets: [{ data: Object.values(platCounts), backgroundColor: ['#7C3AED', '#38BDF8', '#F43F5E', '#EAB308', '#10B981', '#64748B'], borderWidth: 0 }]
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
     }));
@@ -141,7 +143,7 @@ export function mountStatsCharts() {
       type: 'bar',
       data: {
         labels: Object.keys(diffBuckets),
-        datasets: [{ data: Object.values(diffBuckets), backgroundColor: ['#10B981', '#8B5CF6', '#F59E0B', '#F43F5E'], borderRadius: 6 }]
+        datasets: [{ data: Object.values(diffBuckets), backgroundColor: ['#10B981', '#38BDF8', '#EAB308', '#F43F5E'], borderRadius: 6 }]
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     }));
@@ -182,13 +184,13 @@ export function renderRankings() {
     <div class="space-y-6">
       ${renderStatsHubNav('rankings')}
       <div>
-        <h1 class="text-2xl font-extrabold text-[#F3F0FF]">Rankings personales</h1>
-        <p class="text-xs text-[#9892B0] mt-0.5">Asigna calificaciones (1–10) o marca favoritos en la ficha de cada juego para construir tus tops</p>
+        <h1 class="text-2xl font-extrabold text-slate-100">Rankings personales</h1>
+        <p class="text-xs text-slate-400 mt-0.5">Asigna calificaciones (1–10) o marca favoritos en la ficha de cada juego para construir tus tops</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
         ${cats.map((c) => `
-          <button type="button" onclick="PlatDex.setRankingCategory('${c.id}')" class="px-4 py-2 rounded-xl text-xs font-bold border transition ${rankingsUI.category === c.id ? 'bg-[#7C3AED] border-[#8B5CF6] text-white' : 'bg-[#141122] border-white/[0.08] text-[#9892B0] hover:text-white'}">${c.label}</button>
+          <button type="button" onclick="PlatDex.setRankingCategory('${c.id}')" class="px-4 py-2 rounded-xl text-xs font-bold border transition ${rankingsUI.category === c.id ? 'bg-violet-600 border-violet-400 text-white' : 'bg-[#111524] border-white/[0.08] text-slate-400 hover:text-white'}">${c.label}</button>
         `).join('')}
       </div>
 
@@ -197,21 +199,21 @@ export function renderRankings() {
           ${list.slice(0, 20).map((g, idx) => {
             const m = getGameMeta(g.id);
             return `
-              <div onclick="PlatDex.openGame('${esc(g.id)}')" class="pd-card hover:bg-[#241E3D] p-3.5 flex items-center gap-4 cursor-pointer transition">
-                <span class="font-mono text-lg font-extrabold w-8 text-center ${idx < 3 ? 'text-amber-300' : 'text-[#9892B0]'}">#${idx + 1}</span>
+              <div onclick="PlatDex.openGame('${esc(g.id)}')" class="pd-card hover:bg-[#1E2640] p-3.5 flex items-center gap-4 cursor-pointer transition">
+                <span class="font-mono text-lg font-extrabold w-8 text-center ${idx < 3 ? 'text-amber-300' : 'text-slate-400'}">#${idx + 1}</span>
                 <div class="w-11 aspect-[2/3] rounded-lg overflow-hidden shrink-0 border border-white/10">${renderCover(g, 'w-full h-full')}</div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
-                    <h4 class="text-sm font-bold text-[#F3F0FF] truncate">${esc(g.title)}</h4>
+                    <h4 class="text-sm font-bold text-slate-100 truncate">${esc(g.title)}</h4>
                     ${platformBadge(g.platform)}
                   </div>
-                  <p class="text-xs font-mono text-[#9892B0] mt-0.5">Dif. ${g.difficulty || '-'}/10 · ${g.duration || 0}h${m.rating ? ` · ★ ${m.rating}/10` : ''}</p>
+                  <p class="text-xs font-mono text-slate-400 mt-0.5">Dif. ${g.difficulty || '-'}/10 · ${g.duration || 0}h${m.rating ? ` · Nota ${m.rating}/10` : ''}</p>
                 </div>
               </div>
             `;
           }).join('')}
         </div>
-      ` : `<div class="pd-card p-10 text-center text-xs text-[#9892B0]">No hay juegos todavía en este ranking. Entra a cualquier ficha para calificarlo o marcarlo como favorito.</div>`}
+      ` : `<div class="pd-card p-10 text-center text-xs text-slate-400">No hay juegos todavía en este ranking. Entra a cualquier ficha para calificarlo o marcarlo como favorito.</div>`}
     </div>
   `;
 }
@@ -236,24 +238,24 @@ export function renderWrapped() {
   return `
     <div class="space-y-6">
       ${renderStatsHubNav('wrapped')}
-      <div class="pd-card p-6 md:p-8 bg-gradient-to-br from-[#141122] via-[#1B172E] to-[#221542] border-[#8B5CF6]/30 space-y-5">
-        <span class="text-[10px] font-bold uppercase tracking-[0.22em] text-[#C4B5FD]">PLATDEX WRAPPED · RESUMEN DE TRAYECTORIA</span>
+      <div class="pd-card p-6 md:p-8 bg-gradient-to-br from-[#111524] via-[#1B172E] to-[#221542] border-violet-400/30 space-y-5">
+        <span class="text-[10px] font-bold uppercase tracking-[0.22em] text-violet-300">PLATDEX WRAPPED · RESUMEN DE TRAYECTORIA</span>
         <h1 class="text-2xl md:text-4xl font-extrabold text-white">Tu viaje como jugador, ${esc(state.profile.name)}</h1>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-          <div class="rounded-xl bg-[#0C0A14]/60 p-4 border border-white/10">
-            <p class="text-[10px] uppercase text-[#9892B0]">Horas acumuladas</p>
-            <p class="text-2xl font-extrabold font-mono text-[#F3F0FF] mt-1">${stats.hoursPlayed.toLocaleString()}h</p>
+          <div class="rounded-xl bg-[#070911]/60 p-4 border border-white/10">
+            <p class="text-[10px] uppercase text-slate-400">Horas acumuladas</p>
+            <p class="text-2xl font-extrabold font-mono text-slate-100 mt-1">${stats.hoursPlayed.toLocaleString()}h</p>
           </div>
-          <div class="rounded-xl bg-[#0C0A14]/60 p-4 border border-white/10">
-            <p class="text-[10px] uppercase text-[#9892B0]">Platinos PS / 100% Switch</p>
-            <p class="text-2xl font-extrabold font-mono mt-1"><span class="text-[#C4B5FD]">${psPlats.length}</span> <span class="text-sm text-[#9892B0]">/</span> <span class="text-rose-400">${sw100.length}</span></p>
+          <div class="rounded-xl bg-[#070911]/60 p-4 border border-white/10">
+            <p class="text-[10px] uppercase text-slate-400">Platinos PS / 100% Switch</p>
+            <p class="text-2xl font-extrabold font-mono mt-1"><span class="text-violet-300">${psPlats.length}</span> <span class="text-sm text-slate-400">/</span> <span class="text-rose-400">${sw100.length}</span></p>
           </div>
-          <div class="rounded-xl bg-[#0C0A14]/60 p-4 border border-white/10">
-            <p class="text-[10px] uppercase text-[#9892B0]">Platino más difícil</p>
+          <div class="rounded-xl bg-[#070911]/60 p-4 border border-white/10">
+            <p class="text-[10px] uppercase text-slate-400">Platino más difícil</p>
             <p class="text-sm font-bold text-amber-300 mt-1.5 line-clamp-1">${hardest ? esc(hardest.title) : '-'}</p>
           </div>
-          <div class="rounded-xl bg-[#0C0A14]/60 p-4 border border-white/10">
-            <p class="text-[10px] uppercase text-[#9892B0]">Viaje más largo</p>
+          <div class="rounded-xl bg-[#070911]/60 p-4 border border-white/10">
+            <p class="text-[10px] uppercase text-slate-400">Viaje más largo</p>
             <p class="text-sm font-bold text-emerald-300 mt-1.5 line-clamp-1">${longest ? `${esc(longest.title)} (${longest.duration}h)` : '-'}</p>
           </div>
         </div>
@@ -263,16 +265,16 @@ export function renderWrapped() {
       <div class="pd-card p-6 space-y-4">
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="text-base font-bold text-[#F3F0FF]">Insignias y experiencia PlatDex</h2>
-            <p class="text-xs text-[#9892B0]">Nivel ${stats.level} · ${stats.xp.toLocaleString()} XP acumulados</p>
+            <h2 class="text-base font-bold text-slate-100">Insignias y experiencia PlatDex</h2>
+            <p class="text-xs text-slate-400">Nivel ${stats.level} · ${stats.xp.toLocaleString()} XP acumulados</p>
           </div>
           <span class="text-xs font-mono font-bold text-emerald-300">${badges.filter((b) => b.unlocked).length} / ${badges.length} desbloqueadas</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           ${badges.map((b) => `
-            <div class="rounded-xl p-4 border ${b.unlocked ? 'bg-[#7C3AED]/15 border-[#8B5CF6]/40' : 'bg-[#141122] border-white/[0.06] opacity-55'}">
-              <p class="text-xs font-bold ${b.unlocked ? 'text-[#C4B5FD]' : 'text-[#9892B0]'}">${b.unlocked ? '★ ' : '🔒 '}${b.name}</p>
-              <p class="text-[11px] text-[#9892B0] mt-1">${b.desc}</p>
+            <div class="rounded-xl p-4 border ${b.unlocked ? 'bg-violet-600/15 border-violet-400/40' : 'bg-[#111524] border-white/[0.06] opacity-55'}">
+              <p class="text-xs font-bold ${b.unlocked ? 'text-violet-300' : 'text-slate-400'}">${b.unlocked ? icon('award', 'w-3.5 h-3.5 inline mr-1') : icon('lock', 'w-3.5 h-3.5 inline mr-1')}${b.name}</p>
+              <p class="text-[11px] text-slate-400 mt-1">${b.desc}</p>
             </div>
           `).join('')}
         </div>
