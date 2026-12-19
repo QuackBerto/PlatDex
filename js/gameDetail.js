@@ -205,7 +205,7 @@ function renderDesktopCompanionRail(g) {
           <p class="text-xs font-bold text-emerald-300">Todas las fases de la ruta completadas</p>
         ` : `
           <button type="button" ${isLoadingGuide ? 'disabled' : ''} onclick="PlatDex.generateFullGuide('${esc(g.id)}', false)" class="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 hover:text-white disabled:opacity-60 text-white text-xs font-bold transition">
-            ${isLoadingGuide ? 'Armando guía IA...' : '${icon('sparkles', 'w-3.5 h-3.5')}<span>Armar Guía + Checklist IA</span>'}
+            ${isLoadingGuide ? 'Armando guía IA...' : `${icon('sparkles', 'w-3.5 h-3.5')}<span>Armar Guía + Checklist IA</span>`}
           </button>
         `}
       </div>
